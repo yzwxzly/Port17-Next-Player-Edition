@@ -141,7 +141,7 @@ public final class LauncherActivity extends Activity
     {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF0E1216);
+        root.setBackgroundColor(0xFF14100C);
         root.setPadding(dp(12), dp(8), dp(12), dp(8));
 
         LinearLayout head = new LinearLayout(this);
@@ -167,7 +167,7 @@ public final class LauncherActivity extends Activity
         head.addView(more, new LinearLayout.LayoutParams(dp(72), dp(36)));
 
         status = new TextView(this);
-        status.setTextColor(0xFF9FB3C8);
+        status.setTextColor(0xFFBFAE92);
         status.setTextSize(12);
         status.setPadding(0, dp(2), 0, dp(6));
         status.setText("读取中…");
@@ -203,20 +203,20 @@ public final class LauncherActivity extends Activity
         root.addView(search, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
 
         LinearLayout columns = new LinearLayout(this);
-        columns.setOrientation(LinearLayout.HORIZONTAL);
+        columns.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         columnParams.topMargin = dp(6);
         root.addView(columns, columnParams);
 
-        columns.addView(column("已启用", true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        columns.addView(column("未启用", false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        columns.addView(column("已启用", true), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        columns.addView(column("未启用", false), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setPadding(0, dp(8), 0, 0);
         root.addView(bar);
 
-        bar.addView(button("智能排序", 0xFF37474F, new View.OnClickListener()
+        bar.addView(button("智能排序", 0xFF5A4632, new View.OnClickListener()
         {
             @Override
             public void onClick(View v)
@@ -225,7 +225,7 @@ public final class LauncherActivity extends Activity
             }
         }), weight());
 
-        bar.addView(button("保存并开始", 0xFF2E7D32, new View.OnClickListener()
+        bar.addView(button("保存并开始", 0xFF6B7A3A, new View.OnClickListener()
         {
             @Override
             public void onClick(View v)
@@ -234,7 +234,7 @@ public final class LauncherActivity extends Activity
             }
         }), weight());
 
-        bar.addView(button("安全启动", 0xFF8D6E00, new View.OnClickListener()
+        bar.addView(button("安全启动", 0xFF8A5A2B, new View.OnClickListener()
         {
             @Override
             public void onClick(View v)
@@ -253,7 +253,7 @@ public final class LauncherActivity extends Activity
 
         TextView head = new TextView(this);
         head.setText(heading);
-        head.setTextColor(0xFFE6EDF3);
+        head.setTextColor(0xFFE8D9BE);
         head.setTextSize(13);
         head.setTypeface(Typeface.DEFAULT_BOLD);
         head.setPadding(dp(4), dp(2), 0, dp(2));
@@ -268,7 +268,7 @@ public final class LauncherActivity extends Activity
         }
 
         ListView list = new ListView(this);
-        list.setBackgroundColor(0xFF151A20);
+        list.setBackgroundColor(0xFF1A140E);
         list.setDividerHeight(0);
         ModAdapter adapter = new ModAdapter(active);
         list.setAdapter(adapter);
@@ -512,7 +512,7 @@ public final class LauncherActivity extends Activity
         }
         for (Mod mod : mods)
         {
-            if (!on.contains(mod.id) && !isOfficial(mod.id) && matches(mod))
+            if (!on.contains(mod.id) && !isCore(mod.id) && matches(mod))
             {
                 inactiveView.add(mod);
             }
@@ -554,7 +554,7 @@ public final class LauncherActivity extends Activity
             return;
         }
         Mod mod = list.get(position);
-        if (isOfficial(mod.id))
+        if (isCore(mod.id))
         {
             toast(mod.name + " 是游戏本体，不能关闭");
             return;
@@ -588,7 +588,7 @@ public final class LauncherActivity extends Activity
         final Mod mod = list.get(position);
         List<String> items = new ArrayList<String>();
         items.add("详情");
-        if (active && !isOfficial(mod.id))
+        if (active && !isCore(mod.id))
         {
             items.add("上移");
             items.add("下移");
@@ -1091,6 +1091,11 @@ public final class LauncherActivity extends Activity
         return nl > 0 ? v.substring(0, nl).trim() : (v.length() > 0 ? v : "未知版本");
     }
 
+    private boolean isCore(String id)
+    {
+        return OFFICIAL.equals(id);
+    }
+
     private boolean isOfficial(String id)
     {
         if (id == null)
@@ -1266,8 +1271,8 @@ public final class LauncherActivity extends Activity
             row.setText(b.toString());
             row.setTextSize(12);
             row.setPadding(dp(6), dp(6), dp(4), dp(6));
-            row.setTextColor(active ? 0xFFE6EDF3 : 0xFF8B949E);
-            row.setBackgroundColor(active ? 0xFF18222B : 0xFF151A20);
+            row.setTextColor(active ? 0xFFE8D9BE : 0xFF9C8B72);
+            row.setBackgroundColor(active ? 0xFF241C14 : 0xFF1A140E);
             return row;
         }
     }
