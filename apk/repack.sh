@@ -54,6 +54,10 @@ with zipfile.ZipFile(manifest_apk) as m:
 with zipfile.ZipFile(base) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
     seen = set()
     for item in src.infolist():
+        name = item.filename
+        # The old signature; apksigner writes a new one.
+        if name.startswith("META-INF/") and name.upper().endswith((".SF", ".RSA", ".DSA", ".EC", ".MF")):
+            continue
         info = zipfile.ZipInfo(item.filename, date_time=item.date_time)
         info.compress_type = item.compress_type
         info.external_attr = item.external_attr
