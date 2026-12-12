@@ -40,7 +40,11 @@ jobs:
           unzip -q -o rt.nupkg "runtimes/android-arm64/native/libSystem.Security.Cryptography.Native.Android.dex" -d rt
 
       - name: The released APK to put the launcher into
-        run: curl -sSLo base.apk "${{ vars.BASE_APK_URL }}" && ls -la base.apk
+        run: |
+          if [ ! -f apk/base/rw-port.apk ]; then
+            curl -sSLo apk/base/rw-port.apk "${{ vars.BASE_APK_URL }}"
+          fi
+          ls -la apk/base/rw-port.apk
 
       - name: Signing keystore
         env:
@@ -49,7 +53,7 @@ jobs:
 
       - name: Build
         env:
-          BASE_APK: base.apk
+          BASE_APK: apk/base/rw-port.apk
           ANDROID_SDK: ${{ env.ANDROID_SDK_ROOT }}
           DOTNET_DEX: rt/runtimes/android-arm64/native/libSystem.Security.Cryptography.Native.Android.dex
           KEYSTORE: port17-launcher.keystore
