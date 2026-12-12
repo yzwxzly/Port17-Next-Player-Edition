@@ -16,9 +16,9 @@ cd "$(dirname "$0")/.."
 
 BASE_APK=${BASE_APK:?set BASE_APK to the released Port17 APK}
 ANDROID_SDK=${ANDROID_SDK:?set ANDROID_SDK}
-DOTNET_DEX=${DOTNET_DEX:?set DOTNET_DEX to the runtime's libSystem.Security.Cryptography.Native.Android.dex}
+DOTNET_DEX=${DOTNET_DEX:?set DOTNET_DEX to the libSystem.Security.Cryptography.Native.Android.dex}
 KEYSTORE=${KEYSTORE:?set KEYSTORE to the signing keystore}
-: "${PORT17_KS_PASS:?set PORT17_KS_PASS to the keystore's password}"
+: "${PORT17_KS_PASS:?set PORT17_KS_PASS to its password}"
 KS_ALIAS=${KS_ALIAS:-port17}
 OUT_DIR=${OUT_DIR:-build}
 BT="$ANDROID_SDK/build-tools/34.0.0"
