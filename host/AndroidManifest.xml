@@ -61,6 +61,7 @@
             android:label="Port17"
             android:exported="false"
             android:launchMode="singleTask"
+            android:taskAffinity=":game"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|keyboard|screenLayout|uiMode|density|fontScale|fontWeightAdjustment|navigation|touchscreen|layoutDirection|colorMode|locale|mcc|mnc">
             <meta-data android:name="android.app.lib_name" android:value="porthost" />

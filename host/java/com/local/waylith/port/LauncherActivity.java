@@ -492,7 +492,10 @@ public final class LauncherActivity extends Activity
     private void startGame()
     {
         Intent intent = new Intent(this, MainActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        // The game gets a task of its own (MainActivity's taskAffinity is ":game" in the manifest): the launcher stays
+        // what the icon opens, and coming back to it and pressing 开始游戏 returns to the running game instead of
+        // starting a second one.
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
         startActivity(intent);
         finish();
     }
