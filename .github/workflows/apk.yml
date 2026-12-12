@@ -1,12 +1,12 @@
 name: APK with launcher
 
-# Builds build/port17-launcher.apk from the released Port17 APK: only the Java code and the manifest are made again
-# (apk/repack.sh). No game files, no NDK, no Visual Studio; about two minutes on a free runner.
+# Builds build/port17-launcher.apk from the released Port17 APK kept in apk/base: only the Java code and the manifest
+# are made again (apk/repack.sh). No game files, no NDK, no Visual Studio; a couple of minutes on a free runner.
 #
 # Needed once, in the repository's settings:
-#   Secrets   PORT17_KS_B64   base64 of port17-launcher.keystore (one line, no newlines)
+#   Secrets   PORT17_KS_B64   base64 of port17-launcher.p12 (one line, no newlines)
 #             PORT17_KS_PASS  its password
-#   Variables BASE_APK_URL    https URL of the released Port17 APK (a Release asset works)
+#   Variables BASE_APK_URL    only used when apk/base/rw-port.apk is missing
 # The keystore must stay the same for every build: Android only installs an update over an app signed with the same key.
 
 on:
@@ -29,10 +29,18 @@ jobs:
           distribution: temurin
           java-version: "11"
 
-      - uses: android-actions/setup-android@v3
-
-      - name: Android SDK pieces
-        run: sdkmanager --install "platforms;android-34" "build-tools;34.0.0"
+      # Downloading the two zips directly: android-actions/setup-android runs `sdkmanager --licenses`, which fails on
+      # the runners' preinstalled cmdline-tools (wrong version, exit 1).
+      - name: Android build-tools 34 and a platform jar
+        run: |
+          mkdir -p sdk/build-tools sdk/platforms
+          curl -sSLo bt.zip https://dl.google.com/android/repository/build-tools_r34-linux.zip
+          unzip -q bt.zip -d tmp-bt
+          mv tmp-bt/android-14 sdk/build-tools/34.0.0
+          curl -sSLo pf.zip https://dl.google.com/android/repository/platform-35_r02.zip
+          unzip -q pf.zip -d tmp-pf
+          mv tmp-pf/android-35 sdk/platforms/android-34
+          ls -l sdk/build-tools/34.0.0/aapt2 sdk/build-tools/34.0.0/apksigner sdk/platforms/android-34/android.jar
 
       - name: The runtime's cryptography dex (d8 merges it into classes.dex)
         run: |
@@ -49,15 +57,16 @@ jobs:
       - name: Signing keystore
         env:
           KS_B64: ${{ secrets.PORT17_KS_B64 }}
-        run: printf '%s' "$KS_B64" | base64 -d > port17-launcher.keystore
+        run: printf '%s' "$KS_B64" | base64 -d > port17-launcher.p12
 
       - name: Build
         env:
           BASE_APK: apk/base/rw-port.apk
-          ANDROID_SDK: ${{ env.ANDROID_SDK_ROOT }}
+          ANDROID_SDK: ${{ github.workspace }}/sdk
           DOTNET_DEX: rt/runtimes/android-arm64/native/libSystem.Security.Cryptography.Native.Android.dex
-          KEYSTORE: port17-launcher.keystore
+          KEYSTORE: port17-launcher.p12
           PORT17_KS_PASS: ${{ secrets.PORT17_KS_PASS }}
+          KS_ALIAS: port17
         run: bash apk/repack.sh
 
       - uses: actions/upload-artifact@v4
