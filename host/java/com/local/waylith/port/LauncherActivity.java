@@ -3485,6 +3485,26 @@ public final class LauncherActivity extends Activity
 
     // ---- the lists ----
 
+    private static int officialCanon(String id)
+    {
+        if (id == null)
+        {
+            return -1;
+        }
+        if (id.equals(OFFICIAL))
+        {
+            return 0;
+        }
+        for (int i = 0; i < DLCS.length; i++)
+        {
+            if (id.equals(DLCS[i]))
+            {
+                return i + 1;
+            }
+        }
+        return -1;
+    }
+
     private void refreshLists()
     {
         if (!ready)
@@ -10938,6 +10958,29 @@ public final class LauncherActivity extends Activity
                     if (di >= 0 && di < me)
                     {
                         yellowBang = true;
+                    }
+                }
+                if (isOfficial(mod.id))
+                {
+                    // 官方内容必须是 Core → Royalty → Ideology → Biotech → Anomaly → Odyssey 这个顺序
+                    int myIdx = officialCanon(mod.id);
+                    for (int k = 0; k < order.size(); k++)
+                    {
+                        int c = officialCanon(order.get(k));
+                        if (c < 0)
+                        {
+                            continue;
+                        }
+                        if (c < myIdx && k > me)
+                        {
+                            yellowBang = true;
+                            break;
+                        }
+                        if (c > myIdx && k < me)
+                        {
+                            yellowBang = true;
+                            break;
+                        }
                     }
                 }
             }
