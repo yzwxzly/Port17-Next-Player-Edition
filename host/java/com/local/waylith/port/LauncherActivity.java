@@ -726,7 +726,7 @@ public final class LauncherActivity extends Activity
             @Override
             public void onClick(View v)
             {
-                saveSnapshot();
+                snapshotChoice();
             }
         }), btnSmallWeight());
         actions.addView(btnSmall("导入模组", new View.OnClickListener()
@@ -4903,6 +4903,30 @@ public final class LauncherActivity extends Activity
     }
 
     // ---- snapshots: named mod-order presets (they are the game's ModsConfig.xml load orders) ----
+
+    // 快照：拆成「保存」与「读取」两个入口
+    private void snapshotChoice()
+    {
+        final String[] opts = { "保存快照（存下当前排序）", "读取快照…（选一个：写入游戏 / 载入草稿）", "取消" };
+        new AlertDialog.Builder(this)
+            .setTitle("快照")
+            .setItems(opts, new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    if (w == 0)
+                    {
+                        saveSnapshot();
+                    }
+                    else if (w == 1)
+                    {
+                        listSnapshots();
+                    }
+                }
+            })
+            .show();
+    }
 
     private void saveSnapshot()
     {
