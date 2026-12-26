@@ -1038,7 +1038,51 @@ public final class LauncherActivity extends Activity
             return;
         }
         toolSortBtn.setText(toolSortMode ? "排序中" : "排序");
-        styleTab(toolSortBtn, toolSortMode);
+        toolSortBtn.setAlpha(toolSortMode ? 0.4f : 1f);
+    }
+
+    private void applyToolSwap(View wrap, int my, int target)
+    {
+        android.view.ViewGroup parent = (android.view.ViewGroup)wrap.getParent();
+        if (parent == null || my < 0 || target < 0)
+        {
+            return;
+        }
+        List<String> seq = new ArrayList<String>();
+        for (int i = 0; i < parent.getChildCount(); i++)
+        {
+            Object tg = parent.getChildAt(i).getTag();
+            if (tg instanceof String)
+            {
+                seq.add((String)tg);
+            }
+        }
+        if (my >= seq.size() || target >= seq.size() || my == target)
+        {
+            return;
+        }
+        String moved = seq.remove(my);
+        seq.add(Math.min(target, seq.size()), moved);
+        List<String> order = toolOrderKeys();
+        int si = 0;
+        for (int i = 0; i < order.size(); i++)
+        {
+            int ki = toolKeyIndex(order.get(i));
+            if (ki >= 0 && TOOL_CAT[ki] == toolTabIndex && si < seq.size())
+            {
+                order.set(i, seq.get(si++));
+            }
+        }
+        StringBuilder jb = new StringBuilder();
+        for (int i = 0; i < order.size(); i++)
+        {
+            if (i > 0)
+            {
+                jb.append(',');
+            }
+            jb.append(order.get(i));
+        }
+        getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("toolOrder", jb.toString()).apply();
     }
 
     private void saveToolOrder(View wrap)
@@ -1224,6 +1268,8 @@ public final class LauncherActivity extends Activity
                 }
             }
         });
+        toolSortBtn.setMinWidth(dp(76));
+        toolSortBtn.setGravity(Gravity.CENTER);
         head.addView(toolSortBtn);
         root.addView(head);
         LinearLayout tabs = row();
@@ -1372,7 +1418,7 @@ public final class LauncherActivity extends Activity
                         wrap.setPadding(dp(4), dp(4), dp(4), dp(4));
                         card2.setAlpha(0.45f);
                         wrap.addView(card2, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                        // 盖一层灰色 + 吃触摸：里面的工具按钮全部静默；未长按时滑动＝滚动；长按 350ms 后才可拖动
+                        // 盖一层灰 + 吃触摸：里面的工具按钮全部静默；未长按时滑动＝滚动；长按 350ms 后可拖，松手才换位
                         final android.view.View overlay = new android.view.View(this)
                         {
                             float lastY;
@@ -1424,51 +1470,10 @@ public final class LauncherActivity extends Activity
                                         }
                                         return true;
                                     }
-                                    if (parent == null)
-                                    {
-                                        return true;
-                                    }
-                                    if (!dragging)
+                                    if (parent != null)
                                     {
                                         dragging = true;
-                                    }
-                                    parent.requestDisallowInterceptTouchEvent(true);
-                                    int[] loc = new int[2];
-                                    parent.getLocationOnScreen(loc);
-                                    float py = y - loc[1];
-                                    int my = parent.indexOfChild(wrap);
-                                    int target = -1;
-                                    for (int i = 0; i < parent.getChildCount(); i++)
-                                    {
-                                        if (i == my)
-                                        {
-                                            continue;
-                                        }
-                                        android.view.View ch = parent.getChildAt(i);
-                                        float mid = ch.getTop() + ch.getHeight() * 0.5f;
-                                        if (i > my && py > mid)
-                                        {
-                                            target = i;
-                                        }
-                                        if (i < my && py < mid)
-                                        {
-                                            target = i;
-                                            break;
-                                        }
-                                    }
-                                    if (target >= 0 && target != my)
-                                    {
-                                        parent.removeView(wrap);
-                                        int at = target;
-                                        if (at > parent.getChildCount())
-                                        {
-                                            at = parent.getChildCount();
-                                        }
-                                        if (at < 0)
-                                        {
-                                            at = 0;
-                                        }
-                                        parent.addView(wrap, at);
+                                        parent.requestDisallowInterceptTouchEvent(true);
                                     }
                                     return true;
                                 }
@@ -1479,7 +1484,38 @@ public final class LauncherActivity extends Activity
                                     if (dragging)
                                     {
                                         dragging = false;
-                                        saveToolOrder(wrap);
+                                        android.view.ViewGroup parent = (android.view.ViewGroup)wrap.getParent();
+                                        if (parent != null)
+                                        {
+                                            parent.requestDisallowInterceptTouchEvent(false);
+                                            int[] loc = new int[2];
+                                            parent.getLocationOnScreen(loc);
+                                            float py = y - loc[1];
+                                            int my = parent.indexOfChild(wrap);
+                                            int target = -1;
+                                            for (int i = 0; i < parent.getChildCount(); i++)
+                                            {
+                                                if (i == my)
+                                                {
+                                                    continue;
+                                                }
+                                                android.view.View ch = parent.getChildAt(i);
+                                                float mid = ch.getTop() + ch.getHeight() * 0.5f;
+                                                if (i > my && py > mid)
+                                                {
+                                                    target = i;
+                                                }
+                                                if (i < my && py < mid)
+                                                {
+                                                    target = i;
+                                                    break;
+                                                }
+                                            }
+                                            if (target >= 0 && target != my)
+                                            {
+                                                applyToolSwap(wrap, my, target);
+                                            }
+                                        }
                                         postDelayed(new Runnable()
                                         {
                                             @Override
