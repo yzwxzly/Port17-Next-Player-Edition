@@ -93,7 +93,8 @@ namespace PortMobile
 			// Last: the mods' replacements that hold their own copy of a method patched above.
 			InlineGuard.EndOfStart();
 			UnreadableMods.Tell();
-			VersionNotice.Tell();
+			// VersionNotice.Tell(); — moved to the launcher: the adapted range is shown on its home page;
+			// the in-game dialog was dismissed on every launch even on a supported 1.7 build (user, 2026-12-26).
 			UpdateNotice.AtMainMenu();
 		}
 
@@ -408,6 +409,7 @@ namespace PortMobile
 			// The mouse buttons first: the wheel lays its keys round them.
 			MouseButtons.OnGui();
 			KeyWheel.OnGui();
+			PadRender.OnGui();
 			TypingBar.OnGui();
 			// Last: a mod's overlay draws over the port's own controls too (mobile/UiOverlay.cs).
 			UiOverlay.OnGui();

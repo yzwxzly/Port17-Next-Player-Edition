@@ -111,6 +111,47 @@ public final class MainActivity extends NativeActivity
             Toast.makeText(this, "手机的开发者选项里开着「不保留活动」（有的手机叫「不保留 activity」）：切到别的应用或打开文件选择器时，游戏会被系统关掉。请先关掉这个选项。", Toast.LENGTH_LONG).show();
         }
         GameService.start(this);
+        pointerHandler.postDelayed(pointerCheck, 2000);
+        // 指针捕获（requestPointerCapture：系统指针消失，鼠标变相对位移交给 Java）：给 Java→游戏的鼠标事件桥
+        try
+        {
+            final View dv0 = getWindow().getDecorView();
+            dv0.setOnCapturedPointerListener(new View.OnCapturedPointerListener()
+            {
+                @Override
+                public boolean onCapturedPointer(View view, android.view.MotionEvent event)
+                {
+                    return onCapturedPointerEvent(event);
+                }
+            });
+        }
+        catch (Throwable ignored)
+        {
+        }
+        // 回到前台时马上再设一次（不等 1.5 秒）
+        try
+        {
+            getWindow().getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(new android.view.ViewTreeObserver.OnWindowFocusChangeListener()
+            {
+                @Override
+                public void onWindowFocusChanged(boolean hasFocus)
+                {
+                    if (hasFocus)
+                    {
+                        pointerHandler.removeCallbacks(pointerCheck);
+                        pointerHandler.postDelayed(pointerCheck, 120);
+                    }
+                    else
+                    {
+                        pointerCaptured = false;
+                        writeMouseLine("c 0\n");
+                    }
+                }
+            });
+        }
+        catch (Throwable ignored)
+        {
+        }
     }
 
     /** The display cutout's rectangles in window pixels, "left,top,right,bottom;..." ("" without one), as of the last insets. */
@@ -177,7 +218,8 @@ public final class MainActivity extends NativeActivity
             {
                 continue;
             }
-            boolean mouse = device.supportsSource(InputDevice.SOURCE_MOUSE);
+            boolean mouse = device.supportsSource(InputDevice.SOURCE_MOUSE)
+                || device.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE);
             boolean keyboard = device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC;
             if (!mouse && !keyboard)
             {
@@ -214,6 +256,311 @@ public final class MainActivity extends NativeActivity
         catch (Throwable e)
         {
             return true;
+        }
+    }
+
+    // ---- mouse pointer: hidden while the pad draws the player's sticker at a hardware mouse ----
+    private final android.os.Handler pointerHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean pointerHidden;
+    private boolean pointerCaptured;
+    private final StringBuilder mouseBuf = new StringBuilder();
+    private java.io.FileOutputStream mouseOut;
+    private boolean mouseScheduled;
+    private final Runnable mouseFlush = new Runnable()
+    {
+        @Override
+        public void run()
+        {
+            mouseScheduled = false;
+            flushMouse();
+        }
+    };
+    private final Runnable pointerCheck = new Runnable()
+    {
+        @Override
+        public void run()
+        {
+            try
+            {
+                updatePointerIcon();
+                updatePointerCapture();
+                noteInputDevices();
+            }
+            catch (Throwable ignored)
+            {
+            }
+            pointerHandler.postDelayed(this, 1500);
+        }
+    };
+
+    private static String readTextFile(File f)
+    {
+        try
+        {
+            if (f == null || !f.isFile())
+            {
+                return "";
+            }
+            byte[] buf = new byte[(int)Math.min(f.length(), 65536)];
+            FileInputStream in = new FileInputStream(f);
+            int n = 0;
+            try
+            {
+                n = in.read(buf);
+            }
+            finally
+            {
+                in.close();
+            }
+            return new String(buf, 0, Math.max(0, n), Charset.forName("UTF-8"));
+        }
+        catch (Throwable e)
+        {
+            return "";
+        }
+    }
+
+    /** True when the game draws the pad's mouse sticker at the hardware pointer (so the system's arrow can go). */
+    private boolean stickerDrawnAtMouse()
+    {
+        try
+        {
+            File game = new File(getExternalFilesDir(null), "game");
+            String mode = "auto";
+            for (String l : readTextFile(new File(game, "mobile.txt")).split("\n"))
+            {
+                int eq = l.indexOf('=');
+                if (eq > 0 && l.substring(0, eq).trim().equals("inputMode"))
+                {
+                    mode = l.substring(eq + 1).trim();
+                }
+            }
+            int bits = 0;
+            String dev = inputDevices;
+            int bar = dev.indexOf('|');
+            if (bar > 0)
+            {
+                try
+                {
+                    bits = Integer.parseInt(dev.substring(0, bar).trim());
+                }
+                catch (Throwable ignored)
+                {
+                }
+            }
+            boolean mouse = "mouse".equals(mode) || ("auto".equals(mode) && (bits & 1) != 0);
+            if (!mouse)
+            {
+                return false;
+            }
+            org.json.JSONObject o = new org.json.JSONObject(readTextFile(new File(game, "portpad.json")));
+            boolean enabled = o.optBoolean("enabled", true);
+            boolean useCursor = o.optBoolean("useCursor", false);
+            boolean onMouse = o.optBoolean("cursorOnMouse", true);
+            return enabled && useCursor && onMouse;
+        }
+        catch (Throwable e)
+        {
+            return false;
+        }
+    }
+
+    /** 该不该捕获指针（和贴纸那套条件一致）。 */
+    private boolean wantPointerCapture()
+    {
+        // 试过了：本移植的 NativeActivity 用 AInputQueue 自己收输入，指针捕获（相对位移）的事件进的是原生队列，
+        // Java 的 onCapturedPointerEvent 收不到 → 游戏光标卡在 (0,0)、按键也不正常。这条路走不通，关掉。
+        return false;
+    }
+
+    private void updatePointerCapture()
+    {
+        try
+        {
+            View dv = getWindow().getDecorView();
+            boolean want = wantPointerCapture();
+            if (want && !pointerCaptured)
+            {
+                dv.requestPointerCapture();
+            }
+            else if (!want && pointerCaptured)
+            {
+                dv.releasePointerCapture();
+                pointerCaptured = false;
+                writeMouseLine("c 0\n");
+            }
+        }
+        catch (Throwable e)
+        {
+            if (logCount++ < 5)
+            {
+                android.util.Log.i("port17", "pointer capture request failed: " + e);
+            }
+        }
+    }
+
+    private int logCount;
+
+    // 捕获后鼠标的事件（相对位移 / 按键 / 滚轮）→ 写给 PortMobile（game/portmouse.txt）
+    private boolean onCapturedPointerEvent(android.view.MotionEvent ev)
+    {
+        try
+        {
+            if (!pointerCaptured)
+            {
+                pointerCaptured = true;
+                writeMouseLine("c 1\n");
+                android.util.Log.i("port17", "pointer capture granted (first captured event)");
+            }
+            int action = ev.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_MOVE || action == android.view.MotionEvent.ACTION_HOVER_MOVE)
+            {
+                // 捕获期间只有 SOURCE_MOUSE_RELATIVE 的才是相对位移；绝对坐标的 hover 不加（免得双倍移动）
+                if ((ev.getSource() & InputDevice.SOURCE_MOUSE_RELATIVE) != InputDevice.SOURCE_MOUSE_RELATIVE)
+                {
+                    return true;
+                }
+                float dx = ev.getX();
+                float dy = ev.getY();
+                if (dx != 0f || dy != 0f)
+                {
+                    writeMouseLine("x " + fmtF(dx) + " " + fmtF(dy) + "\n");
+                }
+            }
+            else if (action == android.view.MotionEvent.ACTION_BUTTON_PRESS || action == android.view.MotionEvent.ACTION_BUTTON_RELEASE)
+            {
+                int b = ev.getActionButton();
+                int idx = -1;
+                if (b == android.view.MotionEvent.BUTTON_PRIMARY)
+                {
+                    idx = 0;
+                }
+                else if (b == android.view.MotionEvent.BUTTON_SECONDARY)
+                {
+                    idx = 1;
+                }
+                else if (b == android.view.MotionEvent.BUTTON_TERTIARY)
+                {
+                    idx = 2;
+                }
+                if (idx >= 0)
+                {
+                    writeMouseLine("b " + idx + " " + (action == android.view.MotionEvent.ACTION_BUTTON_PRESS ? 1 : 0) + "\n");
+                }
+            }
+            else if (action == android.view.MotionEvent.ACTION_SCROLL)
+            {
+                float v = ev.getAxisValue(android.view.MotionEvent.AXIS_VSCROLL);
+                if (v != 0f)
+                {
+                    // Android：向上滚为正；游戏的轮子：向下为正 → 取反
+                    writeMouseLine("s " + fmtF(-v) + "\n");
+                }
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
+        return true;
+    }
+
+    private static String fmtF(float v)
+    {
+        return String.format(java.util.Locale.US, "%.3f", v);
+    }
+
+    private void writeMouseLine(String s)
+    {
+        synchronized (mouseBuf)
+        {
+            mouseBuf.append(s);
+            if (!mouseScheduled && pointerHandler != null)
+            {
+                mouseScheduled = true;
+                pointerHandler.postDelayed(mouseFlush, 8);
+            }
+        }
+    }
+
+    private void flushMouse()
+    {
+        try
+        {
+            String data;
+            synchronized (mouseBuf)
+            {
+                if (mouseBuf.length() == 0)
+                {
+                    return;
+                }
+                data = mouseBuf.toString();
+                mouseBuf.setLength(0);
+            }
+            if (mouseOut == null)
+            {
+                File f = new File(new File(getExternalFilesDir(null), "game"), "portmouse.txt");
+                mouseOut = new java.io.FileOutputStream(f, true);
+            }
+            mouseOut.write(data.getBytes("UTF-8"));
+            mouseOut.flush();
+        }
+        catch (Throwable ignored)
+        {
+        }
+    }
+
+    private void updatePointerIcon()
+    {
+        boolean hide = stickerDrawnAtMouse();
+        if (hide != pointerHidden)
+        {
+            pointerHidden = hide;
+            android.util.Log.i("port17", "mouse pointer " + (hide ? "hidden: the pad's sticker is the cursor" : "system arrow"));
+        }
+        // 每次查询都设一遍：切后台回来、新窗口出来以后，系统会把指针图标恢复成默认（外面的圆环/箭头）
+        android.view.PointerIcon icon = null;
+        if (hide)
+        {
+            icon = nullPointerIcon();
+        }
+        setPointerIconAll(getWindow().getDecorView(), icon);
+    }
+
+    // PointerIcon.getNullIcon()（有的话）＝ 系统不画指针；没有就退回 1x1 全透明
+    private static android.view.PointerIcon nullPointerIcon()
+    {
+        try
+        {
+            java.lang.reflect.Method m = android.view.PointerIcon.class.getMethod("getNullIcon");
+            Object o = m.invoke(null);
+            if (o instanceof android.view.PointerIcon)
+            {
+                return (android.view.PointerIcon)o;
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
+        android.graphics.Bitmap tiny = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
+        return android.view.PointerIcon.create(tiny, 0f, 0f);
+    }
+
+    private void setPointerIconAll(View v, android.view.PointerIcon icon)
+    {
+        try
+        {
+            v.setPointerIcon(icon);
+        }
+        catch (Throwable ignored)
+        {
+        }
+        if (v instanceof ViewGroup)
+        {
+            ViewGroup g = (ViewGroup)v;
+            for (int i = 0; i < g.getChildCount(); i++)
+            {
+                setPointerIconAll(g.getChildAt(i), icon);
+            }
         }
     }
 

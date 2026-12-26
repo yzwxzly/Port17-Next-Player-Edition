@@ -57,7 +57,7 @@ namespace PortMobile
 			Middle       // the key wheel's switch: every touch is a middle click until it is tapped again
 		}
 
-		private static bool enabled;
+		internal static bool enabled;
 		private static State state = State.Left;
 		// Each button's place (its centre; x below 0: not moved yet, where DefaultCenter puts it), and where it is shown:
 		// moved off the camera's hole if it lies over it. Touches are taken where it is shown.

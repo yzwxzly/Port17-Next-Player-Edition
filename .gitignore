@@ -2,3 +2,11 @@ build/
 downloads/
 *.keystore
 *.b64
+signing/
+*.apk
+*.p12
+password.txt
+*.zip
+dist/
+*.keystore
+*.jks

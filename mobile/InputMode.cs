@@ -41,7 +41,7 @@ namespace PortMobile
 
 		private const string Auto = "auto", TouchOnly = "touch", MouseAndKeys = "mouse";
 
-		private static string setting = Normalized(Settings.Get("inputMode", Auto));
+		internal static string setting = Normalized(Settings.Get("inputMode", Auto));
 		// Whether the mouse's and the keyboard's ways are on (automatic): on as soon as one is there (see Update), off once it
 		// is gone and a finger has touched the screen.
 		private static bool mouseConnected, keyboardConnected, unavailable, announced;
@@ -53,6 +53,13 @@ namespace PortMobile
 
 		/// <summary>The game's own mouse handling (a mouse is connected, or chosen).</summary>
 		public static bool Mouse => setting == MouseAndKeys || (setting == Auto && mouseConnected);
+
+		/// <summary>
+		/// Automatic mode with an external mouse (or a keyboard that was used) there: the virtual keys hide themselves
+		/// then. (A combined Bluetooth mouse/keyboard reports as a mouse device; its keyboard part counts only after a
+		/// letter was typed, so a mouse alone is enough here.)
+		/// </summary>
+		public static bool AutoBoth => setting == Auto && (mouseConnected || keyboardConnected);
 
 		/// <summary>The game's own keyboard handling (a keyboard is connected, or chosen).</summary>
 		public static bool Keyboard => setting == MouseAndKeys || (setting == Auto && keyboardConnected);
@@ -157,7 +164,7 @@ namespace PortMobile
 		}
 
 		/// <summary>After the devices or the choice changed: the parts that hold a state of their own are told.</summary>
-		private static void Apply(bool tell)
+		internal static void Apply(bool tell)
 		{
 			bool mouse = Mouse, keyboard = Keyboard;
 			if (announced && mouse == lastMouse && keyboard == lastKeyboard)

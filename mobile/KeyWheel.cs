@@ -112,7 +112,8 @@ namespace PortMobile
 			return list.ToArray();
 		}
 
-		private static bool enabled, expanded;
+		internal static bool enabled;
+		private static bool expanded;
 		private static Vector2 hubCenter = new Vector2(-1f, -1f);
 		// Where the button is shown: its place, moved off the camera's hole if it lies over it (Cutout). The keys go round
 		// this, and touches are taken here (a window moved by Cutout alone left the ring around the old place).

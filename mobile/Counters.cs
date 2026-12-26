@@ -146,6 +146,8 @@ namespace PortMobile
 				// The key wheel's switch, in the same place, and the mouse buttons' after it.
 				KeyWheel.OptionRow(listing);
 				MouseButtons.OptionRow(listing);
+				// 虚拟按键的开关（与按键绑定页里的同一个）
+				Pad.OptionRow(listing);
 				// The interface as on a PC; while it is on, the rows of what it leaves out are not shown.
 				Compat.OptionRow(listing);
 				if (!Compat.On)

@@ -178,6 +178,7 @@ namespace PortMobile
 			Interface.Start(harmony);
 			MapTools.Start(harmony);
 			UiScale.Start(harmony);
+			HudZones.Start(harmony);
 			steady = Settings.Get("tapSteady", 1) != 0;
 			TapAssist.Start(harmony, density);
 			if (!Compat.On)
@@ -189,6 +190,9 @@ namespace PortMobile
 			EdgeScroll.Start(harmony);
 			KeyWheel.Start();
 			MouseButtons.Start();
+			Pad.Start();
+			PadRender.Start();
+			PadMenu.Start(harmony);
 			if (!Compat.On)
 			{
 				BarInset.Start(harmony);
@@ -275,13 +279,9 @@ namespace PortMobile
 			{
 				return null;
 			}
-			Window window = Find.WindowStack.GetWindowAt(pixels / Prefs.UIScale);
-			// A mod's full-screen overlay (mobile/UiOverlay.cs) is not a window a touch lands in.
-			if (window is ImmediateWindow immediate && immediate.ID == UiOverlay.Id)
-			{
-				return null;
-			}
-			return window;
+			// The pad draws in a full-screen window on top; MouseDecorations.WindowAt finds the window below it
+			// (and leaves out a mod's full-screen overlay, mobile/UiOverlay.cs, which a touch never lands in).
+			return MouseDecorations.WindowAt(pixels / Prefs.UIScale);
 		}
 
 		// ---- what the engine is told ----
@@ -370,7 +370,11 @@ namespace PortMobile
 			LatchedKey.UpdateAll();
 			KeyWheel.Update();
 			MouseButtons.Update();
+			Pad.Tick();
 			UiScale.Update();
+			CursorSticker.Update();
+			AiHelp.Update();
+			PointerBridge.Update();
 			Interface.Update();
 			MapTools.Update();
 			bool changed = Drain() | replayed;
@@ -826,7 +830,7 @@ namespace PortMobile
 		}
 
 		/// <summary>Moves the camera so that the ground follows the finger (window pixels, y down).</summary>
-		private static void Pan(Vector2 pixels)
+		internal static void Pan(Vector2 pixels)
 		{
 			if (pixels == Vector2.zero)
 			{
@@ -884,6 +888,11 @@ namespace PortMobile
 
 		internal static bool Apply(int type, int id, Vector2 pos)
 		{
+			// The pad takes the trackpad and the joystick itself; a touch on another control is left to its window.
+			if (Pad.Handle(type, id, Pad.ToUI(pos)))
+			{
+				return true;
+			}
 			Finger finger = fingers.Find(f => f.id == id);
 			switch (type)
 			{

@@ -364,6 +364,12 @@ namespace PortMobile
 
 		private static void MoveOff(Window window)
 		{
+			// The pad's drawing window is the whole screen on purpose: moving or narrowing it would move the pad's
+			// controls off their hit areas. Nothing is drawn in it but the pad itself.
+			if (window is PadRender.PadWindow)
+			{
+				return;
+			}
 			Rect rect = window.windowRect;
 			if (KeepClear(ref rect) || NarrowAgain(window, ref rect))
 			{

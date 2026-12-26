@@ -192,6 +192,39 @@ namespace PortMobile
 			return false;
 		}
 
+		/// <summary>The scale in use (0.5 - 5).</summary>
+		public static float Value { get { return preferred; } }
+
+		/// <summary>Changes the scale now (from the in-game screen panel): saved to mobile.txt and applied at once.</summary>
+		public static void Set(float v)
+		{
+			v = Mathf.Round(Mathf.Clamp(v, MinScale, MaxScale) * 20f) / 20f;
+			if (Mathf.Abs(v - preferred) < 0.0001f)
+			{
+				return;
+			}
+			preferred = v;
+			Prefs.UIScale = v;
+			lastSet = v;
+			Save();
+			try
+			{
+				MethodInfo apply = AccessTools.Method(typeof(UI), "ApplyUIScale");
+				if (apply != null)
+				{
+					apply.Invoke(null, null);
+				}
+				else
+				{
+					Console.WriteLine("[mobile] UI.ApplyUIScale not found: the new scale shows after the next window change");
+				}
+			}
+			catch (Exception e)
+			{
+				Console.WriteLine("[mobile] ApplyUIScale failed: " + e.Message);
+			}
+		}
+
 		/// <summary>Every frame.</summary>
 		public static void Update()
 		{
@@ -359,6 +392,12 @@ namespace PortMobile
 		public static void Before(Window __instance)
 		{
 			active = false;
+			// The pad's window is larger than the screen on purpose: its content group (the screen) is where the
+			// pad is drawn, so it must be drawn at its full rect, not fitted into the screen.
+			if (__instance is PadRender.PadWindow)
+			{
+				return;
+			}
 			Rect rect = __instance.windowRect;
 			if (!Fitted(__instance, out Rect fitted, out float f))
 			{
