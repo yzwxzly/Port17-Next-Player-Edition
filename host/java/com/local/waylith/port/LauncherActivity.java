@@ -5225,14 +5225,28 @@ public final class LauncherActivity extends Activity
                 @Override
                 public void onClick(DialogInterface d2, int w2)
                 {
-                    if (f.delete())
+                    boolean ok = f.delete();
+                    if (!ok)
+                    {
+                        try
+                        {
+                            f.setWritable(true);
+                            ok = f.delete();
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
+                    }
+                    if (ok)
                     {
                         toast("已删除");
                     }
                     else
                     {
-                        toast("删除失败");
+                        toast("删除失败：" + f.getAbsolutePath());
                     }
+                    // 删完立刻重开列表，马上就能看到结果
+                    listSnapshots();
                 }
             })
             .show();
