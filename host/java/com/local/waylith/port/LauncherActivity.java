@@ -4703,7 +4703,7 @@ public final class LauncherActivity extends Activity
                 {
                     sortMenu.dismiss();
                 }
-                switchTab(3);
+                aiSortRequest();
             }
         }), p3);
         sortMenu = new AlertDialog.Builder(this).setTitle("排序").setView(box).setNegativeButton("取消", null).show();
@@ -4719,7 +4719,14 @@ public final class LauncherActivity extends Activity
         b.append("• loadAfter / loadBefore（含 force 版本）\n");
         b.append("• 放在 Core 前面的模组保持在最前\n\n");
         b.append("（规则开关 / 自定义规则 / 导入 .rml 下一步加）");
-        new AlertDialog.Builder(this).setTitle("规则中心").setMessage(b.toString()).setPositiveButton("关闭", null).show();
+        new AlertDialog.Builder(this).setTitle("规则中心").setMessage(b.toString()).setPositiveButton("关闭", new DialogInterface.OnClickListener()
+        {
+            @Override
+            public void onClick(DialogInterface d, int w)
+            {
+                smartSort();
+            }
+        }).show();
     }
 
     private void doSmartSort()
