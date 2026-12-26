@@ -1028,6 +1028,181 @@ public final class LauncherActivity extends Activity
     private static final int[] TOOL_CAT = { 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2 };
     private static final String[] TOOL_CAT_NAMES = { "游戏相关", "模组相关", "数据相关" };
 
+    private boolean toolSortMode;
+    private TextView toolSortBtn;
+
+    private void updateToolSortBtn()
+    {
+        if (toolSortBtn == null)
+        {
+            return;
+        }
+        toolSortBtn.setText(toolSortMode ? "排序中" : "排序");
+        styleTab(toolSortBtn, toolSortMode);
+    }
+
+    private void saveToolOrder(View wrap)
+    {
+        android.view.ViewGroup parent = (android.view.ViewGroup)wrap.getParent();
+        if (parent == null)
+        {
+            return;
+        }
+        List<String> order = toolOrderKeys();
+        List<String> seq = new ArrayList<String>();
+        for (int i = 0; i < parent.getChildCount(); i++)
+        {
+            Object tg = parent.getChildAt(i).getTag();
+            if (tg instanceof String)
+            {
+                seq.add((String)tg);
+            }
+        }
+        int si = 0;
+        for (int i = 0; i < order.size(); i++)
+        {
+            int ki = toolKeyIndex(order.get(i));
+            if (ki >= 0 && TOOL_CAT[ki] == toolTabIndex && si < seq.size())
+            {
+                order.set(i, seq.get(si++));
+            }
+        }
+        StringBuilder jb = new StringBuilder();
+        for (int i = 0; i < order.size(); i++)
+        {
+            if (i > 0)
+            {
+                jb.append(',');
+            }
+            jb.append(order.get(i));
+        }
+        getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("toolOrder", jb.toString()).apply();
+    }
+
+    private void attachToolDrag(final View v)
+    {
+        v.setOnTouchListener(new android.view.View.OnTouchListener()
+        {
+            float downY;
+            boolean dragging;
+
+            @Override
+            public boolean onTouch(View view, android.view.MotionEvent ev)
+            {
+                android.view.ViewGroup parent = (android.view.ViewGroup)view.getParent();
+                if (parent == null)
+                {
+                    return false;
+                }
+                int a = ev.getActionMasked();
+                if (a == android.view.MotionEvent.ACTION_DOWN)
+                {
+                    downY = ev.getRawY();
+                    dragging = false;
+                    return true;
+                }
+                if (a == android.view.MotionEvent.ACTION_MOVE)
+                {
+                    if (!dragging && Math.abs(ev.getRawY() - downY) > dp(6))
+                    {
+                        dragging = true;
+                    }
+                    if (dragging)
+                    {
+                        int[] loc = new int[2];
+                        parent.getLocationOnScreen(loc);
+                        float py = ev.getRawY() - loc[1];
+                        int my = parent.indexOfChild(view);
+                        int target = -1;
+                        for (int i = 0; i < parent.getChildCount(); i++)
+                        {
+                            if (i == my)
+                            {
+                                continue;
+                            }
+                            View ch = parent.getChildAt(i);
+                            float mid = ch.getTop() + ch.getHeight() * 0.5f;
+                            if (i > my && py > mid)
+                            {
+                                target = i;
+                            }
+                            if (i < my && py < mid)
+                            {
+                                target = i;
+                                break;
+                            }
+                        }
+                        if (target >= 0 && target != my)
+                        {
+                            parent.removeView(view);
+                            int at = target;
+                            if (at > my && at >= parent.getChildCount())
+                            {
+                                at = parent.getChildCount() - 1;
+                            }
+                            if (at > parent.getChildCount())
+                            {
+                                at = parent.getChildCount();
+                            }
+                            if (at < 0)
+                            {
+                                at = 0;
+                            }
+                            parent.addView(view, at);
+                        }
+                    }
+                    return true;
+                }
+                if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL)
+                {
+                    if (dragging)
+                    {
+                        dragging = false;
+                        List<String> order = toolOrderKeys();
+                        List<String> seq = new ArrayList<String>();
+                        for (int i = 0; i < parent.getChildCount(); i++)
+                        {
+                            Object tg = parent.getChildAt(i).getTag();
+                            if (tg instanceof String)
+                            {
+                                seq.add((String)tg);
+                            }
+                        }
+                        int si = 0;
+                        for (int i = 0; i < order.size(); i++)
+                        {
+                            int ki = toolKeyIndex(order.get(i));
+                            if (ki >= 0 && TOOL_CAT[ki] == toolTabIndex && si < seq.size())
+                            {
+                                order.set(i, seq.get(si++));
+                            }
+                        }
+                        StringBuilder jb = new StringBuilder();
+                        for (int i = 0; i < order.size(); i++)
+                        {
+                            if (i > 0)
+                            {
+                                jb.append(',');
+                            }
+                            jb.append(order.get(i));
+                        }
+                        getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("toolOrder", jb.toString()).apply();
+                        v.post(new Runnable()
+                        {
+                            @Override
+                            public void run()
+                            {
+                                renderToolTabs();
+                            }
+                        });
+                    }
+                    return true;
+                }
+                return true;
+            }
+        });
+    }
+
     private View buildTools()
     {
         LinearLayout root = new LinearLayout(this);
@@ -1035,14 +1210,21 @@ public final class LauncherActivity extends Activity
         root.setPadding(dp(14), dp(10), dp(14), 0);
         LinearLayout head = row();
         head.addView(tv("工具", 16, C_TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        head.addView(btnBright("排序", new View.OnClickListener()
+        toolSortBtn = btnTab("排序", false, new View.OnClickListener()
         {
             @Override
             public void onClick(View v)
             {
-                toolOrderDialog();
+                toolSortMode = !toolSortMode;
+                updateToolSortBtn();
+                renderToolTabs();
+                if (toolSortMode)
+                {
+                    toast("排序模式：按住工具上下拖动，改完再点「排序中」退出");
+                }
             }
-        }));
+        });
+        head.addView(toolSortBtn);
         root.addView(head);
         LinearLayout tabs = row();
         tabs.setPadding(0, dp(8), 0, 0);
@@ -1151,6 +1333,18 @@ public final class LauncherActivity extends Activity
         {
             return;
         }
+        if (toolScrolls != null)
+        {
+            for (int ti = 0; ti < toolScrolls.length; ti++)
+            {
+                if (toolScrolls[ti] instanceof android.widget.ScrollView)
+                {
+                    android.widget.ScrollView sct = (android.widget.ScrollView)toolScrolls[ti];
+                    sct.setVerticalScrollBarEnabled(toolSortMode);
+                    sct.setScrollbarFadingEnabled(!toolSortMode);
+                }
+            }
+        }
         List<String> order = toolOrderKeys();
         for (int tb = 0; tb < toolBodies.length; tb++)
         {
@@ -1170,7 +1364,146 @@ public final class LauncherActivity extends Activity
                 View card2 = toolSection(k);
                 if (card2 != null)
                 {
-                    b.addView(card2);
+                    if (toolSortMode)
+                    {
+                        final FrameLayout wrap = new FrameLayout(this);
+                        wrap.setTag(k);
+                        wrap.setBackground(frame(0x00000000, C_GOLD, 8, true));
+                        wrap.setPadding(dp(4), dp(4), dp(4), dp(4));
+                        card2.setAlpha(0.45f);
+                        wrap.addView(card2, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                        // 盖一层灰色 + 吃触摸：里面的工具按钮全部静默；未长按时滑动＝滚动；长按 350ms 后才可拖动
+                        final android.view.View overlay = new android.view.View(this)
+                        {
+                            float lastY;
+                            boolean dragging;
+                            boolean timerDone;
+                            boolean downSeen;
+                            final Runnable lp = new Runnable()
+                            {
+                                @Override
+                                public void run()
+                                {
+                                    timerDone = true;
+                                }
+                            };
+
+                            @Override
+                            public boolean onTouchEvent(android.view.MotionEvent ev)
+                            {
+                                float y = ev.getRawY();
+                                int a = ev.getActionMasked();
+                                if (a == android.view.MotionEvent.ACTION_DOWN)
+                                {
+                                    lastY = y;
+                                    dragging = false;
+                                    timerDone = false;
+                                    downSeen = true;
+                                    removeCallbacks(lp);
+                                    postDelayed(lp, 350);
+                                    return true;
+                                }
+                                if (!downSeen)
+                                {
+                                    return true;
+                                }
+                                if (a == android.view.MotionEvent.ACTION_MOVE)
+                                {
+                                    android.view.ViewGroup parent = (android.view.ViewGroup)wrap.getParent();
+                                    if (!timerDone)
+                                    {
+                                        float dy = lastY - y;
+                                        lastY = y;
+                                        if (parent != null)
+                                        {
+                                            android.view.ViewParent sp = parent.getParent();
+                                            if (sp instanceof android.widget.ScrollView)
+                                            {
+                                                ((android.widget.ScrollView)sp).scrollBy(0, (int)dy);
+                                            }
+                                        }
+                                        return true;
+                                    }
+                                    if (parent == null)
+                                    {
+                                        return true;
+                                    }
+                                    if (!dragging)
+                                    {
+                                        dragging = true;
+                                    }
+                                    parent.requestDisallowInterceptTouchEvent(true);
+                                    int[] loc = new int[2];
+                                    parent.getLocationOnScreen(loc);
+                                    float py = y - loc[1];
+                                    int my = parent.indexOfChild(wrap);
+                                    int target = -1;
+                                    for (int i = 0; i < parent.getChildCount(); i++)
+                                    {
+                                        if (i == my)
+                                        {
+                                            continue;
+                                        }
+                                        android.view.View ch = parent.getChildAt(i);
+                                        float mid = ch.getTop() + ch.getHeight() * 0.5f;
+                                        if (i > my && py > mid)
+                                        {
+                                            target = i;
+                                        }
+                                        if (i < my && py < mid)
+                                        {
+                                            target = i;
+                                            break;
+                                        }
+                                    }
+                                    if (target >= 0 && target != my)
+                                    {
+                                        parent.removeView(wrap);
+                                        int at = target;
+                                        if (at > parent.getChildCount())
+                                        {
+                                            at = parent.getChildCount();
+                                        }
+                                        if (at < 0)
+                                        {
+                                            at = 0;
+                                        }
+                                        parent.addView(wrap, at);
+                                    }
+                                    return true;
+                                }
+                                if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL)
+                                {
+                                    removeCallbacks(lp);
+                                    downSeen = false;
+                                    if (dragging)
+                                    {
+                                        dragging = false;
+                                        saveToolOrder(wrap);
+                                        postDelayed(new Runnable()
+                                        {
+                                            @Override
+                                            public void run()
+                                            {
+                                                renderToolTabs();
+                                            }
+                                        }, 60);
+                                    }
+                                    return true;
+                                }
+                                return true;
+                            }
+                        };
+                        overlay.setBackgroundColor(0x55000000);
+                        wrap.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        wlp.topMargin = dp(6);
+                        b.addView(wrap, wlp);
+                    }
+                    else
+                    {
+                        b.addView(card2);
+                    }
                 }
             }
         }
@@ -3651,7 +3984,7 @@ public final class LauncherActivity extends Activity
             return false;
         }
         final Mod mod = list.get(position);
-        if (active && !isCore(mod.id))
+        if (active)
         {
             startMove(mod);
             return true;
@@ -11067,17 +11400,40 @@ public final class LauncherActivity extends Activity
             row.addView(verTag, vtp);
             if (mark != null)
             {
-                FrameLayout st = new FrameLayout(LauncherActivity.this);
-                TextView tri = tv("▲", 15, markColor, true);
-                tri.setGravity(Gravity.CENTER);
-                st.addView(tri, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
-                TextView sym = tv(mark, 8, 0xFFFFFFFF, true);
-                sym.setGravity(Gravity.CENTER);
-                sym.setPadding(0, dp(2), 0, 0);
-                st.addView(sym, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
-                LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(dp(20), dp(20));
-                stp.leftMargin = dp(2);
-                row.addView(st, stp);
+                final String fmark = mark;
+                final int fcolor = markColor;
+                android.view.View warn = new android.view.View(LauncherActivity.this)
+                {
+                    @Override
+                    protected void onDraw(android.graphics.Canvas canvas)
+                    {
+                        float w = getWidth();
+                        float h = getHeight();
+                        if (w < 2f || h < 2f)
+                        {
+                            return;
+                        }
+                        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                        p.setColor(fcolor);
+                        p.setStyle(android.graphics.Paint.Style.STROKE);
+                        p.setStrokeWidth(Math.max(1f, h * 0.08f));
+                        p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                        android.graphics.Path path = new android.graphics.Path();
+                        path.moveTo(w * 0.5f, h * 0.08f);
+                        path.lineTo(w * 0.95f, h * 0.92f);
+                        path.lineTo(w * 0.05f, h * 0.92f);
+                        path.close();
+                        canvas.drawPath(path, p);
+                        p.setStyle(android.graphics.Paint.Style.FILL);
+                        p.setTextSize(h * 0.56f);
+                        p.setTextAlign(android.graphics.Paint.Align.CENTER);
+                        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                        canvas.drawText(fmark, w * 0.5f, h * 0.86f, p);
+                    }
+                };
+                LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(dp(18), dp(18));
+                stp.leftMargin = dp(3);
+                row.addView(warn, stp);
             }
 
             if (active && !selMode && moveId != null)
