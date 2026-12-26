@@ -11126,7 +11126,195 @@ public final class LauncherActivity extends Activity
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         bp.gravity = Gravity.CENTER;
         box.addView(padBig, bp);
+
+        // 左右两边的「添加按键」列（版面就是整块预览区）
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setPadding(dp(4), dp(4), 0, dp(4));
+        addPadAddBtn(left, "＋摇杆", 0);
+        addPadAddBtn(left, "＋方向键", 6);
+        addPadAddBtn(left, "＋左键", 1);
+        addPadAddBtn(left, "＋右键", 2);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.LEFT | Gravity.CENTER_VERTICAL;
+        box.addView(left, lp);
+
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setPadding(0, dp(4), dp(4), dp(4));
+        addPadAddBtn(right, "＋按键", 3);
+        addPadAddBtn(right, "＋放大", 4);
+        addPadAddBtn(right, "＋缩小", 5);
+        FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rp.gravity = Gravity.RIGHT | Gravity.CENTER_VERTICAL;
+        box.addView(right, rp);
         return box;
+    }
+
+    private void addPadAddBtn(LinearLayout col, String text, final int kind)
+    {
+        TextView b = btnBox(text, new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                padAddCtl(kind);
+            }
+        });
+        b.setTextSize(12);
+        b.setPadding(dp(8), dp(5), dp(8), dp(5));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.bottomMargin = dp(5);
+        col.addView(b, p);
+    }
+
+    private static String padKindId(int kind)
+    {
+        if (kind == 0) return "stick";
+        if (kind == 1) return "lmb";
+        if (kind == 2) return "rmb";
+        if (kind == 6) return "dpad";
+        if (kind == 4) return "zoomIn";
+        if (kind == 5) return "zoomOut";
+        return "key";
+    }
+
+    private static String padKindName(int kind)
+    {
+        if (kind == 0) return "摇杆";
+        if (kind == 1) return "左键";
+        if (kind == 2) return "右键";
+        if (kind == 6) return "方向键";
+        if (kind == 4) return "放大";
+        if (kind == 5) return "缩小";
+        return "按键";
+    }
+
+    // 在 portpad.json 的 controls 里新增一个按键（位置按种类给个不重叠的默认位，可再拖）
+    private void padAddCtl(int kind)
+    {
+        if (padRoot == null)
+        {
+            toast("还没有 portpad.json：先进一次游戏保存一次");
+            return;
+        }
+        try
+        {
+            JSONArray arr = padRoot.optJSONArray("controls");
+            if (arr == null)
+            {
+                arr = new JSONArray();
+                padRoot.put("controls", arr);
+            }
+            String base = padKindId(kind);
+            String id = base;
+            int n = 2;
+            while (true)
+            {
+                boolean used = false;
+                for (int i = 0; i < arr.length(); i++)
+                {
+                    JSONObject x = arr.optJSONObject(i);
+                    if (x != null && id.equals(x.optString("id", "")))
+                    {
+                        used = true;
+                        break;
+                    }
+                }
+                if (!used)
+                {
+                    break;
+                }
+                id = base + n;
+                n++;
+            }
+            int same = 0;
+            for (int i = 0; i < arr.length(); i++)
+            {
+                JSONObject x = arr.optJSONObject(i);
+                if (x != null && x.optInt("kind", 3) == kind)
+                {
+                    same++;
+                }
+            }
+            float nx, ny;
+            if (kind == 0)
+            {
+                nx = 0.065f; ny = 0.74f;
+            }
+            else if (kind == 1)
+            {
+                nx = 0.964f; ny = 0.58f;
+            }
+            else if (kind == 2)
+            {
+                nx = 0.964f; ny = 0.40f;
+            }
+            else if (kind == 6)
+            {
+                nx = 0.30f; ny = 0.74f;
+            }
+            else if (kind == 4)
+            {
+                nx = 0.90f; ny = 0.24f;
+            }
+            else if (kind == 5)
+            {
+                nx = 0.90f; ny = 0.14f;
+            }
+            else
+            {
+                nx = 0.88f; ny = 0.30f + same * 0.075f;
+                if (ny > 0.88f)
+                {
+                    ny = 0.88f - (same % 4) * 0.075f;
+                }
+            }
+            if (kind != 3 && same > 0)
+            {
+                ny = Math.min(0.9f, ny + same * 0.08f);
+            }
+            JSONObject o = new JSONObject();
+            o.put("id", id);
+            o.put("kind", kind);
+            o.put("label", "");
+            o.put("keyName", kind == 3 ? "Escape" : "");
+            o.put("nx", nx);
+            o.put("ny", ny);
+            o.put("scale", 1);
+            o.put("wScale", 1);
+            o.put("hScale", 1);
+            o.put("style", 0);
+            o.put("sides", 4);
+            o.put("tint", 0);
+            o.put("rot", 0);
+            o.put("alpha", 1);
+            o.put("tap", true);
+            // 「恢复默认」要用的 def*
+            o.put("defLabel", "");
+            o.put("defTap", true);
+            o.put("defStyle", 0);
+            o.put("defTint", 0);
+            o.put("defSides", 4);
+            o.put("defW", 1);
+            o.put("defH", 1);
+            o.put("defRot", 0);
+            o.put("defNX", nx);
+            o.put("defNY", ny);
+            o.put("defScale", 1);
+            o.put("defKeyName", "Escape");
+            arr.put(o);
+            padParseCtls();
+            padSel = padCtls.size() - 1;
+            padDirty = true;
+            padInvalidate();
+            padRefreshSelection();
+            toast("已添加 " + padKindName(kind) + "（#" + id + "），拖到合适位置后点保存");
+        }
+        catch (Exception e)
+        {
+            toast("添加失败：" + e.getMessage());
+        }
     }
 
     private FrameLayout buildPadFloat()
