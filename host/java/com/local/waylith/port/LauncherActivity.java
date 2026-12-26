@@ -3861,6 +3861,22 @@ public final class LauncherActivity extends Activity
 
     // ---- the lists ----
 
+    private int orderIndexCi(String id)
+    {
+        if (id == null)
+        {
+            return -1;
+        }
+        for (int i = 0; i < order.size(); i++)
+        {
+            if (order.get(i).equalsIgnoreCase(id))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     private static int officialCanon(String id)
     {
         if (id == null)
@@ -4642,7 +4658,71 @@ public final class LauncherActivity extends Activity
         }
     }
 
+    private AlertDialog sortMenu;
+
+    // 智能排序入口：先弹窗选（规则中心 / 智能排序 / AI 排序）
     private void smartSort()
+    {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(10), dp(14), dp(4));
+        box.addView(btnPrimary("规则中心", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                if (sortMenu != null)
+                {
+                    sortMenu.dismiss();
+                }
+                rulesCenter();
+            }
+        }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        p2.topMargin = dp(8);
+        box.addView(btnBox("智能排序", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                if (sortMenu != null)
+                {
+                    sortMenu.dismiss();
+                }
+                doSmartSort();
+            }
+        }), p2);
+        LinearLayout.LayoutParams p3 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        p3.topMargin = dp(8);
+        box.addView(btnBox("AI 排序", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                if (sortMenu != null)
+                {
+                    sortMenu.dismiss();
+                }
+                switchTab(3);
+            }
+        }), p3);
+        sortMenu = new AlertDialog.Builder(this).setTitle("排序").setView(box).setNegativeButton("取消", null).show();
+    }
+
+    private void rulesCenter()
+    {
+        StringBuilder b = new StringBuilder();
+        b.append("目前生效的内置规则：\n\n");
+        b.append("• 官方顺序：Core → Royalty → Ideology → Biotech → Anomaly → Odyssey\n");
+        b.append("• Harmony 排在官方内容之后\n");
+        b.append("• 依赖的模组排在前面\n");
+        b.append("• loadAfter / loadBefore（含 force 版本）\n");
+        b.append("• 放在 Core 前面的模组保持在最前\n\n");
+        b.append("（规则开关 / 自定义规则 / 导入 .rml 下一步加）");
+        new AlertDialog.Builder(this).setTitle("规则中心").setMessage(b.toString()).setPositiveButton("关闭", null).show();
+    }
+
+    private void doSmartSort()
     {
         List<String> next = new ArrayList<String>(order);
         // Mods the player put in front of Core stay there, then official content in the game's order and Harmony.
@@ -11322,7 +11402,7 @@ public final class LauncherActivity extends Activity
                 int me = order.indexOf(mod.id);
                 for (int k = 0; k < mod.after.size(); k++)
                 {
-                    int di = order.indexOf(mod.after.get(k));
+                    int di = orderIndexCi(mod.after.get(k));
                     if (di >= 0 && di > me)
                     {
                         yellowBang = true;
@@ -11330,7 +11410,7 @@ public final class LauncherActivity extends Activity
                 }
                 for (int k = 0; k < mod.before.size(); k++)
                 {
-                    int di = order.indexOf(mod.before.get(k));
+                    int di = orderIndexCi(mod.before.get(k));
                     if (di >= 0 && di < me)
                     {
                         yellowBang = true;
