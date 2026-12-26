@@ -1431,6 +1431,9 @@ public final class LauncherActivity extends Activity
                                 public void run()
                                 {
                                     timerDone = true;
+                                    // 选中（可拖动）的那个高亮、恢复不透明；其余保持灰暗
+                                    wrap.setBackground(frame(0x66B08A3C, C_GOLD, 8, true));
+                                    card2.setAlpha(1f);
                                 }
                             };
 
@@ -1446,7 +1449,7 @@ public final class LauncherActivity extends Activity
                                     timerDone = false;
                                     downSeen = true;
                                     removeCallbacks(lp);
-                                    postDelayed(lp, 350);
+                                    postDelayed(lp, 500);
                                     return true;
                                 }
                                 if (!downSeen)
@@ -1481,6 +1484,11 @@ public final class LauncherActivity extends Activity
                                 {
                                     removeCallbacks(lp);
                                     downSeen = false;
+                                    if (!dragging && timerDone)
+                                    {
+                                        wrap.setBackground(frame(0x00000000, C_GOLD, 8, true));
+                                        card2.setAlpha(0.45f);
+                                    }
                                     if (dragging)
                                     {
                                         dragging = false;
