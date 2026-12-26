@@ -394,6 +394,8 @@ public final class LauncherActivity extends Activity
     private String moveId;
     private LinearLayout moveBar;
     private TextView moveTitle;
+    private LinearLayout actionsRow;
+    private LinearLayout moveTop;
     private TriBadge verBadge;
     private MemBar memBar;
 
@@ -457,9 +459,34 @@ public final class LauncherActivity extends Activity
         head.setGravity(Gravity.CENTER_VERTICAL);
         body.addView(head, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView icon = tv("P17", 11, C_GOLD, true);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(option(false));
+        android.view.View icon;
+        android.graphics.Bitmap iconBmp = null;
+        try
+        {
+            java.io.File iconFile = new java.io.File(game, "rimduck_icon.png");
+            if (iconFile.isFile())
+            {
+                iconBmp = android.graphics.BitmapFactory.decodeFile(iconFile.getAbsolutePath());
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
+        if (iconBmp != null)
+        {
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setImageBitmap(iconBmp);
+            iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(option(false));
+            icon = iv;
+        }
+        else
+        {
+            TextView iconTv = tv("P17", 11, C_GOLD, true);
+            iconTv.setGravity(Gravity.CENTER);
+            iconTv.setBackground(option(false));
+            icon = iconTv;
+        }
         head.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         LinearLayout titles = new LinearLayout(this);
@@ -733,7 +760,53 @@ public final class LauncherActivity extends Activity
                 enterSelMode();
             }
         }), btnSmallWeight());
+        actionsRow = actions;
         top.addView(actions, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        moveTop = row();
+        moveTop.setPadding(0, dp(6), 0, 0);
+        moveTop.addView(btnSmall("放最上面", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                moveEdge(true);
+            }
+        }), btnSmallWeight());
+        moveTop.addView(btnSmall("放最下面", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                moveEdge(false);
+            }
+        }), btnSmallWeight());
+        moveTop.addView(btnSmall("DLC后", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                moveAfterOfficial();
+            }
+        }), btnSmallWeight());
+        moveTop.addView(btnSmall("指定#", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                moveToNumber();
+            }
+        }), btnSmallWeight());
+        moveTop.addView(btnSmall("取消", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                moveId = null;
+                refreshLists();
+            }
+        }), btnSmallWeight());
+        moveTop.setVisibility(View.GONE);
+        top.addView(moveTop, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout saveRow = row();
         saveRow.setPadding(0, dp(6), 0, 0);
         saveRow.addView(btnPrimary("保存并打开游戏", new View.OnClickListener()
@@ -907,62 +980,6 @@ public final class LauncherActivity extends Activity
         LinearLayout.LayoutParams sbp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sbp.topMargin = dp(6);
         root.addView(selBar, sbp);
-
-        moveBar = new LinearLayout(this);
-        moveBar.setOrientation(LinearLayout.VERTICAL);
-        moveBar.setBackground(frame(C_CARD2, C_GOLD, 4, false));
-        moveBar.setPadding(dp(8), dp(6), dp(8), dp(6));
-        moveTitle = tv("正在移动…", 13, C_GOLD, true);
-        moveBar.addView(moveTitle);
-        LinearLayout moveBtns = row();
-        moveBtns.setPadding(0, dp(4), 0, 0);
-        moveBtns.addView(btnBox("置顶", new View.OnClickListener()
-        {
-            @Override
-            public void onClick(View v)
-            {
-                moveEdge(true);
-            }
-        }), btnWeight());
-        moveBtns.addView(btnBox("DLC后", new View.OnClickListener()
-        {
-            @Override
-            public void onClick(View v)
-            {
-                moveAfterOfficial();
-            }
-        }), btnWeight());
-        moveBtns.addView(btnBox("指定#", new View.OnClickListener()
-        {
-            @Override
-            public void onClick(View v)
-            {
-                moveToNumber();
-            }
-        }), btnWeight());
-        moveBtns.addView(btnBox("置底", new View.OnClickListener()
-        {
-            @Override
-            public void onClick(View v)
-            {
-                moveEdge(false);
-            }
-        }), btnWeight());
-        moveBtns.addView(btnBox("取消", new View.OnClickListener()
-        {
-            @Override
-            public void onClick(View v)
-            {
-                moveId = null;
-                refreshLists();
-            }
-        }), btnWeight());
-        moveBar.addView(moveBtns);
-        moveBar.addView(tv("点某一行右侧的「放上面 / 放下面」，把它插到那个模组的前 / 后（保存后生效）", 11, C_MUTED, false));
-        moveBar.setVisibility(View.GONE);
-        LinearLayout.LayoutParams mbp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        mbp.topMargin = dp(6);
-        root.addView(moveBar, mbp);
 
         modList = new ListView(this);
         modList.setBackgroundColor(C_CARD);
@@ -3452,22 +3469,18 @@ public final class LauncherActivity extends Activity
         {
             return;
         }
-        if (moveBar != null)
+        if (moveId != null && (byId(moveId) == null || !order.contains(moveId)))
         {
-            Mod mv = moveId == null ? null : byId(moveId);
-            if (mv == null || modTab != 0 || !order.contains(moveId))
-            {
-                if (moveId != null && (mv == null || !order.contains(moveId)))
-                {
-                    moveId = null;
-                }
-                moveBar.setVisibility(View.GONE);
-            }
-            else
-            {
-                moveBar.setVisibility(View.VISIBLE);
-                moveTitle.setText("正在移动：" + mv.name);
-            }
+            moveId = null;
+        }
+        boolean moving = moveId != null && modTab == 0;
+        if (actionsRow != null)
+        {
+            actionsRow.setVisibility(moving ? View.GONE : View.VISIBLE);
+        }
+        if (moveTop != null)
+        {
+            moveTop.setVisibility(moving ? View.VISIBLE : View.GONE);
         }
         activeView.clear();
         inactiveView.clear();
@@ -3600,6 +3613,11 @@ public final class LauncherActivity extends Activity
             return false;
         }
         final Mod mod = list.get(position);
+        if (active && !isCore(mod.id))
+        {
+            startMove(mod);
+            return true;
+        }
         List<String> items = new ArrayList<String>();
         items.add("详情");
         if (active && !isCore(mod.id))
@@ -10734,7 +10752,19 @@ public final class LauncherActivity extends Activity
             LinearLayout col = new LinearLayout(LauncherActivity.this);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setPadding(dp(8), 0, dp(4), 0);
-            col.addView(tv(mod.name, 15, active ? C_TEXT : C_MUTED, active));
+            TextView nameTv = tv(mod.name, 15, active ? C_TEXT : C_MUTED, active);
+            nameTv.setOnClickListener(new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    if (moveId == null)
+                    {
+                        details(mod);
+                    }
+                }
+            });
+            col.addView(nameTv);
             StringBuilder sub = new StringBuilder(mod.id);
             if (!mod.present)
             {
