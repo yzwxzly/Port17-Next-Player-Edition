@@ -41,6 +41,24 @@ namespace PortMobile
 
         static Vector2 stickOffset;
         static int stickCtrl = -1;
+        // 十字键（Dpad）的「基岩版」方向状态：先按住一个主方向，两侧的斜向才可选
+        static int dpadBase = -1;       // 0=右 1=上 2=左 3=下
+        static bool dpadDiag;
+        static int dpadDiagSector = -1; // 8 向扇区号：0=右 1=右上 2=上 … 7=右下
+
+        public static int DpadBase { get { return dpadBase; } }
+        public static bool DpadDiagActive { get { return dpadDiag && dpadDiagSector >= 0; } }
+        public static int DpadDiagSector { get { return dpadDiagSector; } }
+        public static bool IsActiveStick(PadControl c)
+        {
+            return c != null && Controls.IndexOf(c) == stickCtrl;
+        }
+        static void ResetDpad()
+        {
+            dpadBase = -1;
+            dpadDiag = false;
+            dpadDiagSector = -1;
+        }
 
         static bool overlaySaved;
         static bool keyWheelWas = true;
@@ -652,6 +670,7 @@ namespace PortMobile
             {
                 stickOffset = Vector2.zero;
                 if (stickCtrl == ctrl) stickCtrl = -1;
+                ResetDpad();
             }
             else if (c.IsMouseLeft)
             {
@@ -755,12 +774,56 @@ namespace PortMobile
             float r = c.Radius;
             if (c.IsDpad)
             {
-                // The cross pad: outside the middle, snap to the nearest of 8 directions at full strength.
+                // 基岩版式十字键：
+                //  - 一开始只能按 4 个主方向；
+                //  - 按住主方向后，它两侧的两个斜向才可选；
+                //  - 手指滑进斜向 → 只保留那个斜向（主方向松开）；
+                //  - 松开手指 → 全部复原。
                 float dead = r * 0.35f;
-                if (m < dead) { stickOffset = Vector2.zero; return; }
+                if (m < dead) { stickOffset = Vector2.zero; ResetDpad(); return; }
+                if (c == null) { return; }
+                if (Controls.IndexOf(c) != stickCtrl) { ResetDpad(); }
                 float a = Mathf.Atan2(d.y, d.x);
                 float step = Mathf.PI / 4f;
-                float qa = Mathf.Round(a / step) * step;
+                int sec = Mathf.RoundToInt(a / step);
+                sec = ((sec % 8) + 8) % 8;                        // 0..7，偶=主方向，奇=斜向
+                int card = sec / 2;                               // 0=右 1=上 2=左 3=下
+                if (dpadBase < 0)
+                {
+                    dpadBase = card;
+                    dpadDiag = false;
+                    dpadDiagSector = -1;
+                }
+                else if ((sec & 1) == 1)
+                {
+                    int d1 = (dpadBase * 2 + 7) % 8;
+                    int d2 = (dpadBase * 2 + 1) % 8;
+                    if (sec == d1 || sec == d2)
+                    {
+                        dpadDiag = true;
+                        dpadDiagSector = sec;
+                    }
+                    else
+                    {
+                        // 不相邻的斜向：退回最近的主方向
+                        dpadBase = card;
+                        dpadDiag = false;
+                        dpadDiagSector = -1;
+                    }
+                }
+                else if (dpadDiag && card == dpadBase)
+                {
+                    // 从斜向滑回原主方向 → 取消斜向
+                    dpadDiag = false;
+                    dpadDiagSector = -1;
+                }
+                else
+                {
+                    dpadBase = card;
+                    dpadDiag = false;
+                    dpadDiagSector = -1;
+                }
+                float qa = (dpadDiag ? dpadDiagSector * step : dpadBase * (Mathf.PI / 2f));
                 stickOffset = new Vector2(Mathf.Cos(qa), Mathf.Sin(qa)) * r;
                 return;
             }
@@ -798,6 +861,7 @@ namespace PortMobile
             if (clickReleaseFrame >= 0) { Inject.Mouse(0, false); clickReleaseFrame = -1; }
             stickOffset = Vector2.zero;
             stickCtrl = -1;
+            ResetDpad();
             for (int i = 0; i < grabs.Length; i++)
             {
                 grabs[i].used = false;

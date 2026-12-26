@@ -317,7 +317,46 @@ namespace PortMobile
 				Vector2 off = Pad.KnobPos(c) - center;
 				float krad = 14f * Mathf.Max(0.4f, c.scale) * Pad.SizeComp;
 				EllipseSprite(center + off * 0.45f, krad, krad, KnobColorOf(c));
+
+				// 方向箭头（程序画）：四向常显；按住主方向后，两侧斜向以半透明「待选」出现，
+				// 滑过去后只剩那一个斜向（高亮），其余不画。
+				bool act = Pad.IsActiveStick(c);
+				int baseDir = act ? Pad.DpadBase : -1;
+				int diagSec = act && Pad.DpadDiagActive ? Pad.DpadDiagSector : -1;
+				float rr = Mathf.Max(2f, Mathf.Min(rx, ry));
+				float adist = rr * 0.55f;
+				float asz = rr * 0.22f;
+				Color idle = new Color(1f, 1f, 1f, 0.30f);
+				Color lit = new Color(1f, 1f, 1f, 0.95f);
+				Color half = new Color(1f, 1f, 1f, 0.55f);
+				for (int k = 0; k < 4; k++)
+				{
+					float ang = k * 90f;
+					float rad = ang * Mathf.Deg2Rad;
+					Vector2 ap = center + new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * adist;
+					ShapeSprite(3, 3, ang, ap, asz, asz, (baseDir == k && diagSec < 0) ? lit : idle);
+				}
+				if (baseDir >= 0)
+				{
+					int s1 = (baseDir * 2 + 7) % 8;
+					int s2 = (baseDir * 2 + 1) % 8;
+					for (int k = 0; k < 2; k++)
+					{
+						int sec = k == 0 ? s1 : s2;
+						if (diagSec >= 0 && diagSec != sec)
+						{
+							continue;
+						}
+						float ang = sec * 45f;
+						float rad = ang * Mathf.Deg2Rad;
+						Vector2 ap = center + new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * (adist + rr * 0.12f);
+						ShapeSprite(3, 3, ang, ap, asz * 0.85f, asz * 0.85f, diagSec == sec ? lit : half);
+					}
+				}
 				Color vc2 = TextColor();
+				if (c.borderOn && borderTex == null)
+				{
+				}
 				Label(new Rect(center.x - 40f, center.y + Mathf.Max(rx, ry) + 4f, 80f, 16f), "D-PAD", new Color(vc2.r, vc2.g, vc2.b, 0.5f));
 			}
 			else
