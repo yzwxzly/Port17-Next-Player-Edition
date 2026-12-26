@@ -391,6 +391,9 @@ public final class LauncherActivity extends Activity
     private final Set<String> sel = new HashSet<String>();
     private LinearLayout selBar;
     private TextView selCount;
+    private String moveId;
+    private LinearLayout moveBar;
+    private TextView moveTitle;
     private TriBadge verBadge;
     private MemBar memBar;
 
@@ -904,6 +907,62 @@ public final class LauncherActivity extends Activity
         LinearLayout.LayoutParams sbp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sbp.topMargin = dp(6);
         root.addView(selBar, sbp);
+
+        moveBar = new LinearLayout(this);
+        moveBar.setOrientation(LinearLayout.VERTICAL);
+        moveBar.setBackground(frame(C_CARD2, C_GOLD, 4, false));
+        moveBar.setPadding(dp(8), dp(6), dp(8), dp(6));
+        moveTitle = tv("正在移动…", 13, C_GOLD, true);
+        moveBar.addView(moveTitle);
+        LinearLayout moveBtns = row();
+        moveBtns.setPadding(0, dp(4), 0, 0);
+        moveBtns.addView(btnBox("置顶", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                moveEdge(true);
+            }
+        }), btnWeight());
+        moveBtns.addView(btnBox("DLC后", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                moveAfterOfficial();
+            }
+        }), btnWeight());
+        moveBtns.addView(btnBox("指定#", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                moveToNumber();
+            }
+        }), btnWeight());
+        moveBtns.addView(btnBox("置底", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                moveEdge(false);
+            }
+        }), btnWeight());
+        moveBtns.addView(btnBox("取消", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                moveId = null;
+                refreshLists();
+            }
+        }), btnWeight());
+        moveBar.addView(moveBtns);
+        moveBar.addView(tv("点某一行右侧的「放上面 / 放下面」，把它插到那个模组的前 / 后（保存后生效）", 11, C_MUTED, false));
+        moveBar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams mbp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mbp.topMargin = dp(6);
+        root.addView(moveBar, mbp);
 
         modList = new ListView(this);
         modList.setBackgroundColor(C_CARD);
@@ -3393,6 +3452,23 @@ public final class LauncherActivity extends Activity
         {
             return;
         }
+        if (moveBar != null)
+        {
+            Mod mv = moveId == null ? null : byId(moveId);
+            if (mv == null || modTab != 0 || !order.contains(moveId))
+            {
+                if (moveId != null && (mv == null || !order.contains(moveId)))
+                {
+                    moveId = null;
+                }
+                moveBar.setVisibility(View.GONE);
+            }
+            else
+            {
+                moveBar.setVisibility(View.VISIBLE);
+                moveTitle.setText("正在移动：" + mv.name);
+            }
+        }
         activeView.clear();
         inactiveView.clear();
         Set<String> on = new HashSet<String>(order);
@@ -3531,6 +3607,7 @@ public final class LauncherActivity extends Activity
             items.add("上移");
             items.add("下移");
             items.add("移到最前");
+            items.add("移动…");
             items.add("禁用");
         }
         else if (!active)
@@ -3557,6 +3634,10 @@ public final class LauncherActivity extends Activity
                     {
                         toggle(true, position);
                     }
+                    else if (what.equals("移动…"))
+                    {
+                        startMove(mod);
+                    }
                     else
                     {
                         move(mod, what);
@@ -3565,6 +3646,126 @@ public final class LauncherActivity extends Activity
             })
             .show();
         return true;
+    }
+
+    private void startMove(Mod mod)
+    {
+        moveId = mod == null ? null : mod.id;
+        if (modTab != 0)
+        {
+            modTab = 0;
+        }
+        refreshLists();
+        if (mod != null)
+        {
+            toast("已拎起 " + mod.name + "：点某行右侧「放上面 / 放下面」");
+        }
+    }
+
+    private void movePlace(String targetId, boolean before)
+    {
+        if (moveId == null || targetId == null || moveId.equals(targetId))
+        {
+            return;
+        }
+        order.remove(moveId);
+        int idx = order.indexOf(targetId);
+        if (idx < 0)
+        {
+            order.add(moveId);
+        }
+        else
+        {
+            order.add(before ? idx : idx + 1, moveId);
+        }
+        dirty = true;
+        precheck();
+        refreshLists();
+    }
+
+    private void moveEdge(boolean top)
+    {
+        if (moveId == null)
+        {
+            return;
+        }
+        order.remove(moveId);
+        if (top)
+        {
+            order.add(0, moveId);
+        }
+        else
+        {
+            order.add(order.size(), moveId);
+        }
+        dirty = true;
+        precheck();
+        refreshLists();
+    }
+
+    private void moveAfterOfficial()
+    {
+        if (moveId == null)
+        {
+            return;
+        }
+        order.remove(moveId);
+        int idx = 0;
+        for (int i = 0; i < order.size(); i++)
+        {
+            if (isOfficial(order.get(i)))
+            {
+                idx = i + 1;
+            }
+        }
+        order.add(idx, moveId);
+        dirty = true;
+        precheck();
+        refreshLists();
+    }
+
+    private void moveToNumber()
+    {
+        if (moveId == null)
+        {
+            return;
+        }
+        final EditText input = new EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setTextSize(14);
+        input.setTextColor(C_TEXT);
+        input.setHint("1 - " + order.size());
+        new AlertDialog.Builder(this)
+            .setTitle("移到第几位？")
+            .setView(input)
+            .setPositiveButton("移到", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    if (moveId == null)
+                    {
+                        return;
+                    }
+                    int n;
+                    try
+                    {
+                        n = Integer.parseInt(input.getText().toString().trim());
+                    }
+                    catch (Exception e)
+                    {
+                        return;
+                    }
+                    order.remove(moveId);
+                    int idx = Math.max(0, Math.min(order.size(), n - 1));
+                    order.add(idx, moveId);
+                    dirty = true;
+                    precheck();
+                    refreshLists();
+                }
+            })
+            .setNegativeButton("取消", null)
+            .show();
     }
 
     private void move(Mod mod, String what)
@@ -10551,7 +10752,52 @@ public final class LauncherActivity extends Activity
             vtp.rightMargin = dp(2);
             row.addView(verTag, vtp);
 
-            if (active && !selMode)
+            if (active && !selMode && moveId != null)
+            {
+                if (moveId.equals(mod.id))
+                {
+                    TextView mt = tv("移动中", 11, C_GOLD, true);
+                    row.addView(mt, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    TextView cx = tv("取消", 12, C_BAD, true);
+                    cx.setPadding(dp(6), dp(4), dp(6), dp(4));
+                    cx.setOnClickListener(new View.OnClickListener()
+                    {
+                        @Override
+                        public void onClick(View v)
+                        {
+                            moveId = null;
+                            refreshLists();
+                        }
+                    });
+                    row.addView(cx, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
+                else
+                {
+                    TextView up = tv("放上面", 11, C_GOLD, true);
+                    up.setPadding(dp(4), dp(4), dp(4), dp(4));
+                    up.setOnClickListener(new View.OnClickListener()
+                    {
+                        @Override
+                        public void onClick(View v)
+                        {
+                            movePlace(mod.id, true);
+                        }
+                    });
+                    row.addView(up, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    TextView dn = tv("放下面", 11, C_GOLD, true);
+                    dn.setPadding(dp(4), dp(4), dp(4), dp(4));
+                    dn.setOnClickListener(new View.OnClickListener()
+                    {
+                        @Override
+                        public void onClick(View v)
+                        {
+                            movePlace(mod.id, false);
+                        }
+                    });
+                    row.addView(dn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
+            }
+            else if (active && !selMode)
             {
                 TextView x = tv("✕", 16, C_BAD, true);
                 x.setGravity(Gravity.CENTER);
