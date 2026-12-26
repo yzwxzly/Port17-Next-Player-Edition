@@ -11599,17 +11599,14 @@ public final class LauncherActivity extends Activity
                 padCtlDefaults(padCtl());
             }
         }), new LinearLayout.LayoutParams(0, dp(38), 1f));
-        if (c.kind != 0 && c.kind != 6)
+        acts.addView(btnBox("移除按键", new View.OnClickListener()
         {
-            acts.addView(btnBox("移除按键", new View.OnClickListener()
+            @Override
+            public void onClick(View v)
             {
-                @Override
-                public void onClick(View v)
-                {
-                    padRemoveCtl(padCtl());
-                }
-            }), new LinearLayout.LayoutParams(0, dp(38), 1f));
-        }
+                padRemoveCtl(padCtl());
+            }
+        }), new LinearLayout.LayoutParams(0, dp(38), 1f));
         padFloatBody.addView(acts, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         padSettingUp = false;
     }
