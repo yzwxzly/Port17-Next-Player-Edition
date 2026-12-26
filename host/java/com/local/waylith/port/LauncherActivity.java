@@ -1386,8 +1386,7 @@ public final class LauncherActivity extends Activity
                 if (toolScrolls[ti] instanceof android.widget.ScrollView)
                 {
                     android.widget.ScrollView sct = (android.widget.ScrollView)toolScrolls[ti];
-                    sct.setVerticalScrollBarEnabled(toolSortMode);
-                    sct.setScrollbarFadingEnabled(!toolSortMode);
+                    sct.setVerticalScrollBarEnabled(false);
                 }
             }
         }
