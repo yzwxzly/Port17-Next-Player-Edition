@@ -396,6 +396,9 @@ public final class LauncherActivity extends Activity
     private TextView moveTitle;
     private LinearLayout actionsRow;
     private LinearLayout moveTop;
+    private android.os.Handler rowTapHandler;
+    private String rowTapId;
+    private Runnable rowTapRun;
     private TriBadge verBadge;
     private MemBar memBar;
 
@@ -980,6 +983,11 @@ public final class LauncherActivity extends Activity
         LinearLayout.LayoutParams sbp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sbp.topMargin = dp(6);
         root.addView(selBar, sbp);
+
+        TextView hintTv = tv("长按模组可单独调整排序 · 单击查看简介 · 双击启用 / 停用", 11, C_MUTED, false);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hp.topMargin = dp(6);
+        root.addView(hintTv, hp);
 
         modList = new ListView(this);
         modList.setBackgroundColor(C_CARD);
@@ -3697,6 +3705,7 @@ public final class LauncherActivity extends Activity
             order.add(before ? idx : idx + 1, moveId);
         }
         dirty = true;
+        moveId = null;
         precheck();
         refreshLists();
     }
@@ -10709,6 +10718,134 @@ public final class LauncherActivity extends Activity
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setBackgroundColor(active ? (selMode && checked ? 0xFF233A2E : (picked ? 0xFF3A3320 : 0xFF1E242C)) : (selMode && checked ? 0xFF233A2E : 0xFF181D24));
             row.setPadding(dp(6), dp(6), dp(6), dp(6));
+            row.setOnClickListener(new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    if (selMode)
+                    {
+                        toggleSel(mod);
+                        return;
+                    }
+                    if (moveId != null)
+                    {
+                        return;
+                    }
+                    if (rowTapHandler == null)
+                    {
+                        rowTapHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+                    }
+                    if (rowTapRun != null && mod.id.equals(rowTapId))
+                    {
+                        rowTapHandler.removeCallbacks(rowTapRun);
+                        rowTapRun = null;
+                        rowTapId = null;
+                        if (!isCore(mod.id))
+                        {
+                            toggle(active, position);
+                        }
+                        else
+                        {
+                            toast(mod.name + " 是游戏本体，不能关闭");
+                        }
+                        return;
+                    }
+                    rowTapId = mod.id;
+                    rowTapRun = new Runnable()
+                    {
+                        @Override
+                        public void run()
+                        {
+                            rowTapRun = null;
+                            rowTapId = null;
+                            details(mod);
+                        }
+                    };
+                    rowTapHandler.postDelayed(rowTapRun, 300);
+                }
+            });
+
+            // leftmost status icon: version (1.6 yellow ?, below 1.6 red ?), incompat (red !), load order (yellow !)
+            String sup = mod.supported == null ? "" : mod.supported;
+            boolean ok17 = sup.contains("1.7");
+            boolean has16 = sup.contains("1.6");
+            boolean warn16 = !ok17 && has16;
+            boolean warnOld = !ok17 && !has16 && sup.trim().length() > 0;
+            boolean redBang = !mod.present;
+            boolean yellowBang = false;
+            for (String iss : issues)
+            {
+                if (iss.endsWith(mod.id) || iss.endsWith(mod.name))
+                {
+                    if (iss.startsWith("缺文件夹") || iss.startsWith("缺依赖"))
+                    {
+                        redBang = true;
+                    }
+                    else if (iss.startsWith("未标 1.7"))
+                    {
+                        yellowBang = true;
+                    }
+                }
+            }
+            if (active && order.contains(mod.id))
+            {
+                int me = order.indexOf(mod.id);
+                for (int k = 0; k < mod.after.size(); k++)
+                {
+                    int di = order.indexOf(mod.after.get(k));
+                    if (di >= 0 && di > me)
+                    {
+                        yellowBang = true;
+                    }
+                }
+                for (int k = 0; k < mod.before.size(); k++)
+                {
+                    int di = order.indexOf(mod.before.get(k));
+                    if (di >= 0 && di < me)
+                    {
+                        yellowBang = true;
+                    }
+                }
+            }
+            String mark = null;
+            int markColor = 0;
+            if (redBang)
+            {
+                mark = "!";
+                markColor = C_BAD;
+            }
+            else if (yellowBang)
+            {
+                mark = "!";
+                markColor = C_WARN;
+            }
+            else if (warnOld)
+            {
+                mark = "?";
+                markColor = C_BAD;
+            }
+            else if (warn16)
+            {
+                mark = "?";
+                markColor = C_WARN;
+            }
+            if (mark != null)
+            {
+                FrameLayout st = new FrameLayout(LauncherActivity.this);
+                TextView tri = tv("▲", 15, markColor, true);
+                tri.setGravity(Gravity.CENTER);
+                st.addView(tri, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+                TextView sym = tv(mark, 8, 0xFFFFFFFF, true);
+                sym.setGravity(Gravity.CENTER);
+                sym.setPadding(0, dp(2), 0, 0);
+                st.addView(sym, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+                row.addView(st, new LinearLayout.LayoutParams(dp(20), dp(20)));
+            }
+            else
+            {
+                row.addView(new View(LauncherActivity.this), new LinearLayout.LayoutParams(dp(20), dp(20)));
+            }
 
             TextView num = tv(selMode ? (checked ? "☑" : "☐") : ("#" + pad3(position + 1)), selMode ? 15 : 11,
                 selMode ? (checked ? C_GOLD : C_MUTED) : (picked ? C_GOLD : C_MUTED), selMode ? checked : picked);
@@ -10752,19 +10889,7 @@ public final class LauncherActivity extends Activity
             LinearLayout col = new LinearLayout(LauncherActivity.this);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setPadding(dp(8), 0, dp(4), 0);
-            TextView nameTv = tv(mod.name, 15, active ? C_TEXT : C_MUTED, active);
-            nameTv.setOnClickListener(new View.OnClickListener()
-            {
-                @Override
-                public void onClick(View v)
-                {
-                    if (moveId == null)
-                    {
-                        details(mod);
-                    }
-                }
-            });
-            col.addView(nameTv);
+            col.addView(tv(mod.name, 15, active ? C_TEXT : C_MUTED, active));
             StringBuilder sub = new StringBuilder(mod.id);
             if (!mod.present)
             {
@@ -10827,7 +10952,7 @@ public final class LauncherActivity extends Activity
                     row.addView(dn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 }
             }
-            else if (active && !selMode)
+            else if (active && !selMode && false)
             {
                 TextView x = tv("✕", 16, C_BAD, true);
                 x.setGravity(Gravity.CENTER);
