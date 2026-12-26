@@ -3495,15 +3495,7 @@ public final class LauncherActivity extends Activity
         {
             moveId = null;
         }
-        boolean moving = moveId != null && modTab == 0;
-        if (actionsRow != null)
-        {
-            actionsRow.setVisibility(moving ? View.GONE : View.VISIBLE);
-        }
-        if (moveTop != null)
-        {
-            moveTop.setVisibility(moving ? View.VISIBLE : View.GONE);
-        }
+        applyMoveUi();
         if (delInactiveBtn != null)
         {
             delInactiveBtn.setVisibility(modTab == 1 ? View.VISIBLE : View.GONE);
@@ -3692,6 +3684,24 @@ public final class LauncherActivity extends Activity
         return true;
     }
 
+    // 移动模式的界面切换：顶部原按钮 ↔ 放最上面/放最下面…，并刷新列表行
+    private void applyMoveUi()
+    {
+        boolean moving = moveId != null && modTab == 0;
+        if (actionsRow != null)
+        {
+            actionsRow.setVisibility(moving ? View.GONE : View.VISIBLE);
+        }
+        if (moveTop != null)
+        {
+            moveTop.setVisibility(moving ? View.VISIBLE : View.GONE);
+        }
+        if (modAdapter != null)
+        {
+            modAdapter.notifyDataSetChanged();
+        }
+    }
+
     private void startMove(Mod mod)
     {
         moveId = mod == null ? null : mod.id;
@@ -3700,6 +3710,7 @@ public final class LauncherActivity extends Activity
             modTab = 0;
         }
         refreshLists();
+        applyMoveUi();
         if (mod != null)
         {
             toast("已拎起 " + mod.name + "：点某行右侧「放上面 / 放下面」");
@@ -6490,7 +6501,14 @@ public final class LauncherActivity extends Activity
                 @Override
                 public void onClick(DialogInterface d2, int w2)
                 {
-                    showDeleteList(list);
+                    showDeleteList(list, new Runnable()
+                    {
+                        @Override
+                        public void run()
+                        {
+                            bulkDelete();
+                        }
+                    });
                 }
             })
             .setNegativeButton("取消", null)
@@ -6516,7 +6534,7 @@ public final class LauncherActivity extends Activity
             .show();
     }
 
-    private void showDeleteList(List<Mod> list)
+    private void showDeleteList(final List<Mod> list, final Runnable back)
     {
         StringBuilder all = new StringBuilder();
         for (Mod m : list)
@@ -6527,6 +6545,17 @@ public final class LauncherActivity extends Activity
             .setTitle("要删除的 " + list.size() + " 个模组")
             .setMessage(all.toString())
             .setPositiveButton("关闭", null)
+            .setNegativeButton("返回删除", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d2, int w2)
+                {
+                    if (back != null)
+                    {
+                        back.run();
+                    }
+                }
+            })
             .show();
     }
 
@@ -6563,7 +6592,14 @@ public final class LauncherActivity extends Activity
                 @Override
                 public void onClick(DialogInterface d2, int w2)
                 {
-                    showDeleteList(list);
+                    showDeleteList(list, new Runnable()
+                    {
+                        @Override
+                        public void run()
+                        {
+                            deleteAllInactive();
+                        }
+                    });
                 }
             })
             .setNegativeButton("取消", null)
