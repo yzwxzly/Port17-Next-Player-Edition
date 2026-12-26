@@ -4659,6 +4659,7 @@ public final class LauncherActivity extends Activity
     }
 
     private AlertDialog sortMenu;
+    private AlertDialog snapListDlg;
 
     // 智能排序入口：先弹窗选（规则中心 / 智能排序 / AI 排序）
     private void smartSort()
@@ -5168,7 +5169,11 @@ public final class LauncherActivity extends Activity
             r.addView(del, new LinearLayout.LayoutParams(dp(34), dp(34)));
             box2.addView(r, rp);
         }
-        new AlertDialog.Builder(this)
+        if (snapListDlg != null && snapListDlg.isShowing())
+        {
+            snapListDlg.dismiss();
+        }
+        snapListDlg = new AlertDialog.Builder(this)
             .setTitle("快照（模组排序）")
             .setView(sv)
             .setNegativeButton("关闭", null)
