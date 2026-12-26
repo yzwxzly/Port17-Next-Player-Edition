@@ -397,6 +397,7 @@ public final class LauncherActivity extends Activity
     private LinearLayout actionsRow;
     private LinearLayout moveTop;
     private android.os.Handler rowTapHandler;
+    private TextView delInactiveBtn;
     private String rowTapId;
     private Runnable rowTapRun;
     private TriBadge verBadge;
@@ -861,6 +862,19 @@ public final class LauncherActivity extends Activity
         tabs.addView(tabActive, tp1);
         tabs.addView(tabInactive, tp2);
         root.addView(tabs, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        delInactiveBtn = btnSmall("删除所有未启用模组", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                deleteAllInactive();
+            }
+        });
+        delInactiveBtn.setVisibility(View.GONE);
+        LinearLayout.LayoutParams dip = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dip.topMargin = dp(6);
+        root.addView(delInactiveBtn, dip);
 
         // filter chips
         LinearLayout chips = row();
@@ -3489,6 +3503,10 @@ public final class LauncherActivity extends Activity
         if (moveTop != null)
         {
             moveTop.setVisibility(moving ? View.VISIBLE : View.GONE);
+        }
+        if (delInactiveBtn != null)
+        {
+            delInactiveBtn.setVisibility(modTab == 1 ? View.VISIBLE : View.GONE);
         }
         activeView.clear();
         inactiveView.clear();
@@ -6360,7 +6378,7 @@ public final class LauncherActivity extends Activity
         }
         if (selDeleteBtn != null)
         {
-            selDeleteBtn.setVisibility(active ? View.VISIBLE : View.GONE);
+            selDeleteBtn.setVisibility(View.VISIBLE);
         }
     }
 
@@ -6454,19 +6472,27 @@ public final class LauncherActivity extends Activity
             return;
         }
         StringBuilder b = new StringBuilder();
-        b.append("会从 Mods/ 删掉这些文件夹，不可恢复：\n\n");
-        for (int i = 0; i < list.size() && i < 12; i++)
+        b.append("你确定要删除以下几个模组吗？\n（会从 Mods/ 删掉文件夹，不可恢复）\n\n");
+        for (int i = 0; i < list.size() && i < 6; i++)
         {
             b.append("• ").append(list.get(i).name).append("\n");
         }
-        if (list.size() > 12)
+        if (list.size() > 6)
         {
-            b.append("… 等 ").append(list.size()).append(" 个\n");
+            b.append("… 等 ").append(list.size()).append(" 个（点「展开」看全部）\n");
         }
         b.append("\n同时从启用列表移除。");
         new AlertDialog.Builder(this)
-            .setTitle("删除 " + list.size() + " 个模组文件夹？")
+            .setTitle("确定删除 " + list.size() + " 个模组？")
             .setMessage(b.toString())
+            .setNeutralButton("展开", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d2, int w2)
+                {
+                    showDeleteList(list);
+                }
+            })
             .setNegativeButton("取消", null)
             .setPositiveButton("删除", new DialogInterface.OnClickListener()
             {
@@ -6484,6 +6510,77 @@ public final class LauncherActivity extends Activity
                     }
                     toast("已删除 " + n + " 个");
                     exitSelMode();
+                    loadAsync();
+                }
+            })
+            .show();
+    }
+
+    private void showDeleteList(List<Mod> list)
+    {
+        StringBuilder all = new StringBuilder();
+        for (Mod m : list)
+        {
+            all.append("• ").append(m.name).append("（").append(m.id).append("）\n");
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("要删除的 " + list.size() + " 个模组")
+            .setMessage(all.toString())
+            .setPositiveButton("关闭", null)
+            .show();
+    }
+
+    private void deleteAllInactive()
+    {
+        final List<Mod> list = new ArrayList<Mod>();
+        for (Mod m : mods)
+        {
+            if (!order.contains(m.id) && !isOfficial(m.id) && m.dir != null && m.present)
+            {
+                list.add(m);
+            }
+        }
+        if (list.isEmpty())
+        {
+            toast("没有未启用的可删除模组");
+            return;
+        }
+        StringBuilder b = new StringBuilder();
+        b.append("你确定要删除以下几个模组吗？\n（会从 Mods/ 删掉文件夹，不可恢复）\n\n");
+        for (int i = 0; i < list.size() && i < 6; i++)
+        {
+            b.append("• ").append(list.get(i).name).append("\n");
+        }
+        if (list.size() > 6)
+        {
+            b.append("… 等 ").append(list.size()).append(" 个（点「展开」看全部）\n");
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("确定删除 " + list.size() + " 个未启用模组？")
+            .setMessage(b.toString())
+            .setNeutralButton("展开", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d2, int w2)
+                {
+                    showDeleteList(list);
+                }
+            })
+            .setNegativeButton("取消", null)
+            .setPositiveButton("删除", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    int n = 0;
+                    for (Mod m : list)
+                    {
+                        if (deleteRecursive(m.dir))
+                        {
+                            n++;
+                        }
+                    }
+                    toast("已删除 " + n + " 个");
                     loadAsync();
                 }
             })
@@ -10830,23 +10927,6 @@ public final class LauncherActivity extends Activity
                 mark = "?";
                 markColor = C_WARN;
             }
-            if (mark != null)
-            {
-                FrameLayout st = new FrameLayout(LauncherActivity.this);
-                TextView tri = tv("▲", 15, markColor, true);
-                tri.setGravity(Gravity.CENTER);
-                st.addView(tri, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
-                TextView sym = tv(mark, 8, 0xFFFFFFFF, true);
-                sym.setGravity(Gravity.CENTER);
-                sym.setPadding(0, dp(2), 0, 0);
-                st.addView(sym, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
-                row.addView(st, new LinearLayout.LayoutParams(dp(20), dp(20)));
-            }
-            else
-            {
-                row.addView(new View(LauncherActivity.this), new LinearLayout.LayoutParams(dp(20), dp(20)));
-            }
-
             TextView num = tv(selMode ? (checked ? "☑" : "☐") : ("#" + pad3(position + 1)), selMode ? 15 : 11,
                 selMode ? (checked ? C_GOLD : C_MUTED) : (picked ? C_GOLD : C_MUTED), selMode ? checked : picked);
             num.setGravity(Gravity.CENTER_VERTICAL);
@@ -10906,6 +10986,20 @@ public final class LauncherActivity extends Activity
             vtp.leftMargin = dp(2);
             vtp.rightMargin = dp(2);
             row.addView(verTag, vtp);
+            if (mark != null)
+            {
+                FrameLayout st = new FrameLayout(LauncherActivity.this);
+                TextView tri = tv("▲", 15, markColor, true);
+                tri.setGravity(Gravity.CENTER);
+                st.addView(tri, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+                TextView sym = tv(mark, 8, 0xFFFFFFFF, true);
+                sym.setGravity(Gravity.CENTER);
+                sym.setPadding(0, dp(2), 0, 0);
+                st.addView(sym, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+                LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(dp(20), dp(20));
+                stp.leftMargin = dp(2);
+                row.addView(st, stp);
+            }
 
             if (active && !selMode && moveId != null)
             {
@@ -11030,7 +11124,7 @@ public final class LauncherActivity extends Activity
                 });
                 row.addView(handle, new LinearLayout.LayoutParams(dp(36), dp(36)));
             }
-            else if (!selMode)
+            else if (!selMode && false)
             {
                 TextView add = tv("＋", 16, C_GOLD, true);
                 add.setGravity(Gravity.CENTER);
@@ -11060,7 +11154,41 @@ public final class LauncherActivity extends Activity
                             toggleSel(mod);
                             return;
                         }
-                        tapRow(active, position);
+                        if (moveId != null)
+                        {
+                            return;
+                        }
+                        if (rowTapHandler == null)
+                        {
+                            rowTapHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+                        }
+                        if (rowTapRun != null && mod.id.equals(rowTapId))
+                        {
+                            rowTapHandler.removeCallbacks(rowTapRun);
+                            rowTapRun = null;
+                            rowTapId = null;
+                            if (!isCore(mod.id))
+                            {
+                                toggle(active, position);
+                            }
+                            else
+                            {
+                                toast(mod.name + " 是游戏本体，不能关闭");
+                            }
+                            return;
+                        }
+                        rowTapId = mod.id;
+                        rowTapRun = new Runnable()
+                        {
+                            @Override
+                            public void run()
+                            {
+                                rowTapRun = null;
+                                rowTapId = null;
+                                details(mod);
+                            }
+                        };
+                        rowTapHandler.postDelayed(rowTapRun, 300);
                     }
                 });
                 row.setOnLongClickListener(new View.OnLongClickListener()
