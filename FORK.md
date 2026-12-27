@@ -42,3 +42,16 @@ Fork 自 [samilry/rimworld-android-port](https://github.com/samilry/rimworld-and
 2. `classes.dex`：`javac -source 8 -target 8 -bootclasspath android.jar` → `d8`（`classes.jar` + `DOTNET_DEX`）
    → `python3 tools/align-apk.py <base.apk> classes.dex merged.apk` → `apksigner sign`
 3. 把 `PortMobile.dll` 放到 `Android/data/com.local.waylith.port/files/game/`，用 `adb install -r` 装重打包的启动器。
+
+## 2026-12-27 追加（v88–v100）
+
+- **规则中心**：内置规则 5 条开关（Core 前保留 / 官方顺序 / Harmony / 依赖 / loadAfter·loadBefore）；
+  自定义规则（A 必须在 B 前/后，可起名、重命名、删除）；恢复默认；
+  **导入社区规则**（RimSort *Community-Rules-Database* 格式 `communityRules.json`：`loadAfter`/`loadBefore`/`loadTop`/`loadBottom`/`incompatibleWith`）→ 智能排序时套用；模组行状态图标（红/黄/橙 ▲!?）。
+- **快照**：保存 / 读取 分开；读取列表可「同时读取游戏内排序」；删除后即时刷新、关窗回上一层。
+- **AI**：AI 排序 / 红字排错记录自动存 `game/ai-records/`（重读 / 应用排序 / 复制 / 删除；超 10 条提示清理）；
+  AI 页底部入口；按功能防重复（只让对应子页变灰并锁住）；测试连接内联显示（成功绿 / 失败红）。
+- **泰南风弹窗**：快照 / 导入模组 / AI 记录 / 排序菜单 / 规则中心用大按钮 + 自定义卡片风格。
+- **模组拖动排序**：拖动时区间高亮 + 被拖行变暗 + 左侧泰南风三角箭头指示落点。
+- **APK 图标**：用 aapt2（Termux aarch64 版 + 依赖）编译 `res/mipmap-{mdpi..xxxhdpi}/ic_launcher.png`、重建 manifest + `resources.arsc`（不压缩对齐）再合并签名。
+- **工具页**：排序拖动模式（长按 0.5 秒，选中高亮）。
