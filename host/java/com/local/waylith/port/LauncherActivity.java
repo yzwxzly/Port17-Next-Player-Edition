@@ -2353,6 +2353,7 @@ public final class LauncherActivity extends Activity
             @Override
             public void onClick(View v)
             {
+                snapListBack = false;
                 listSnapshots();
             }
         }));
@@ -2554,6 +2555,7 @@ public final class LauncherActivity extends Activity
         dirRow(dirs, "配置 Config", new File(ludeon, "Config"));
         dirRow(dirs, "日志 Logs", new File(ludeon, "Logs"));
         dirRow(dirs, "快照 snapshots", snapshots);
+        dirRow(dirs, "AI 记录 ai-records", new File(game, "ai-records"));
         dirRow(dirs, "按键边框", borderDir());
         dirRow(dirs, "鼠标贴纸", cursorDir());
         return dirs;
@@ -3877,6 +3879,22 @@ public final class LauncherActivity extends Activity
         return -1;
     }
 
+    private static int idxCi(List<String> list, String id)
+    {
+        if (list == null || id == null)
+        {
+            return -1;
+        }
+        for (int i = 0; i < list.size(); i++)
+        {
+            if (list.get(i).equalsIgnoreCase(id))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     private static int officialCanon(String id)
     {
         if (id == null)
@@ -4659,6 +4677,53 @@ public final class LauncherActivity extends Activity
     }
 
     private AlertDialog sortMenu;
+    private final boolean[] aiBusyTab = new boolean[4];
+
+    private void setAiTabBusyUi(int g, boolean busy)
+    {
+        try
+        {
+            if (aiPages != null && g >= 0 && g < aiPages.length && aiPages[g] != null)
+            {
+                aiPages[g].setAlpha(busy ? 0.42f : 1f);
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
+    }
+    private AlertDialog rcDlg;
+    private AlertDialog snapChoiceDlg;
+    private boolean aiRecBack;
+    private boolean snapListBack;
+    private AlertDialog importDlg;
+    private static final int REQ_RULES_JSON = 7911;
+    private org.json.JSONObject communityCache;
+    private long communityCacheTime;
+
+    private org.json.JSONObject communityRulesCached()
+    {
+        try
+        {
+            File f = new File(game, "communityRules.json");
+            if (!f.isFile())
+            {
+                return null;
+            }
+            if (communityCache != null && communityCacheTime == f.lastModified())
+            {
+                return communityCache.optJSONObject("rules");
+            }
+            org.json.JSONObject j = new org.json.JSONObject(read(f));
+            communityCache = j;
+            communityCacheTime = f.lastModified();
+            return j.optJSONObject("rules");
+        }
+        catch (Throwable e)
+        {
+            return null;
+        }
+    }
     private AlertDialog snapListDlg;
 
     // 智能排序入口：先弹窗选（规则中心 / 智能排序 / AI 排序）
@@ -4707,36 +4772,462 @@ public final class LauncherActivity extends Activity
                 aiSortRequest();
             }
         }), p3);
+        LinearLayout.LayoutParams p4 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        p4.topMargin = dp(8);
+        box.addView(btnBox("AI 记录…", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                if (sortMenu != null)
+                {
+                    sortMenu.dismiss();
+                }
+                aiRecordsDialog(true);
+            }
+        }), p4);
         sortMenu = new AlertDialog.Builder(this).setTitle("排序").setView(box).setNegativeButton("取消", null).show();
+    }
+
+    private List<String[]> customRules()
+    {
+        List<String[]> out = new ArrayList<String[]>();
+        try
+        {
+            String s = getSharedPreferences("launcher", MODE_PRIVATE).getString("customSortRules", "");
+            if (s != null && s.length() > 0)
+            {
+                for (String line : s.split("\n"))
+                {
+                    String[] parts = line.split("\t");
+                    if (parts.length == 3)
+                    {
+                        out.add(new String[] { parts[0], parts[1], parts[2], "" });
+                    }
+                    else if (parts.length >= 4)
+                    {
+                        out.add(new String[] { parts[0], parts[1], parts[2], parts[3] });
+                    }
+                }
+            }
+        }
+        catch (Exception ignored)
+        {
+        }
+        return out;
+    }
+
+    private void saveCustomRules(List<String[]> rules)
+    {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < rules.size(); i++)
+        {
+            if (i > 0)
+            {
+                b.append('\n');
+            }
+            String[] r = rules.get(i);
+            b.append(r[0]).append('\t').append(r[1]).append('\t').append(r[2]).append('\t').append(r.length > 3 ? r[3] : "");
+        }
+        getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("customSortRules", b.toString()).apply();
+    }
+
+    private void aiRecordsDialog(boolean fromSort)
+    {
+        aiRecBack = fromSort;
+        final java.io.File dir = new java.io.File(game, "ai-records");
+        java.io.File[] fs = dir.listFiles();
+        final List<java.io.File> list = new ArrayList<java.io.File>();
+        if (fs != null)
+        {
+            for (java.io.File f : fs)
+            {
+                if (f.isFile() && f.getName().endsWith(".txt"))
+                {
+                    list.add(f);
+                }
+            }
+        }
+        if (list.isEmpty())
+        {
+            toast("还没有 AI 记录");
+            return;
+        }
+        java.util.Collections.sort(list, new java.util.Comparator<java.io.File>()
+        {
+            @Override
+            public int compare(java.io.File a, java.io.File b)
+            {
+                return b.getName().compareTo(a.getName());
+            }
+        });
+        String[] names = new String[list.size()];
+        for (int i = 0; i < list.size(); i++)
+        {
+            names[i] = list.get(i).getName().replace(".txt", "");
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), dp(8), dp(12), dp(4));
+        ScrollView sv = new ScrollView(this);
+        LinearLayout listBox = new LinearLayout(this);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(listBox, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        for (int i = 0; i < list.size(); i++)
+        {
+            final java.io.File rf = list.get(i);
+            String nm = rf.getName().replace(".txt", "");
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+            lp.topMargin = dp(6);
+            listBox.addView(btnBox(nm, new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    showAiRecord(rf);
+                }
+            }), lp);
+        }
+        box.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.min(dp(360), dp(40) + list.size() * dp(52))));
+        new AlertDialog.Builder(this)
+            .setTitle("AI 记录（" + list.size() + " 条）")
+            .setView(box)
+            .setNegativeButton("关闭", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    if (aiRecBack)
+                    {
+                        smartSort();
+                    }
+                }
+            })
+            .show();
+    }
+
+    private void showAiRecord(final java.io.File f)
+    {
+        final String content = read(f);
+        final boolean isSort = f.getName().contains("sort");
+        String body = content.length() > 3000 ? content.substring(0, 3000) + "…" : content;
+        new AlertDialog.Builder(this)
+            .setTitle(f.getName().replace(".txt", ""))
+            .setMessage(body)
+            .setPositiveButton("关闭", null)
+            .setNeutralButton("删除", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    boolean ok = f.delete();
+                    toast(ok ? "已删除" : "删除失败");
+                    aiRecordsDialog(aiRecBack);
+                }
+            })
+            .setNegativeButton(isSort ? "应用排序" : "复制", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    if (isSort)
+                    {
+                        try
+                        {
+                            aiApplySort(content);
+                        }
+                        catch (Throwable e)
+                        {
+                            toast("应用失败：" + e.getMessage());
+                        }
+                    }
+                    else
+                    {
+                        copy(content);
+                    }
+                }
+            })
+            .show();
     }
 
     private void rulesCenter()
     {
-        StringBuilder b = new StringBuilder();
-        b.append("目前生效的内置规则：\n\n");
-        b.append("• 官方顺序：Core → Royalty → Ideology → Biotech → Anomaly → Odyssey\n");
-        b.append("• Harmony 排在官方内容之后\n");
-        b.append("• 依赖的模组排在前面\n");
-        b.append("• loadAfter / loadBefore（含 force 版本）\n");
-        b.append("• 放在 Core 前面的模组保持在最前\n\n");
-        b.append("（规则开关 / 自定义规则 / 导入 .rml 下一步加）");
-        new AlertDialog.Builder(this).setTitle("规则中心").setMessage(b.toString()).setPositiveButton("关闭", new DialogInterface.OnClickListener()
+        final List<String[]> rules = customRules();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), dp(8), dp(12), dp(4));
+        final String[][] builtin = {
+            { "ruleKeepHead", "放在 Core 前面的模组保持在最前" },
+            { "ruleOfficial", "官方顺序：Core → Royalty → Ideology → Biotech → Anomaly → Odyssey" },
+            { "ruleHarmony", "Harmony 排在官方内容之后" },
+            { "ruleDeps", "依赖的模组排在前面" },
+            { "ruleLoad", "loadAfter / loadBefore（含 force 版本）" },
+            { "ruleCommunity", "社区规则（game/communityRules.json）" }
+        };
+        for (String[] br : builtin)
+        {
+            final String rk = br[0];
+            android.widget.CheckBox cb = new android.widget.CheckBox(this);
+            cb.setText(br[1]);
+            cb.setTextSize(12);
+            cb.setTextColor(C_TEXT);
+            cb.setChecked(getSharedPreferences("launcher", MODE_PRIVATE).getBoolean(rk, true));
+            cb.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener()
+            {
+                @Override
+                public void onCheckedChanged(android.widget.CompoundButton b, boolean v)
+                {
+                    getSharedPreferences("launcher", MODE_PRIVATE).edit().putBoolean(rk, v).apply();
+                }
+            });
+            box.addView(cb);
+        }
+        TextView impRules = btnBox("导入社区规则文件（communityRules.json）…", new View.OnClickListener()
         {
             @Override
-            public void onClick(DialogInterface d, int w)
+            public void onClick(View v)
             {
-                smartSort();
+                if (rcDlg != null)
+                {
+                    rcDlg.dismiss();
+                }
+                pickRulesJson();
             }
-        }).show();
+        });
+        LinearLayout.LayoutParams impLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        impLp.topMargin = dp(6);
+        box.addView(impRules, impLp);
+        box.addView(tv("自定义规则（智能排序时生效）：", 12, C_GOLD, true));
+        ScrollView sv = new ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(list, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (rules.isEmpty())
+        {
+            list.addView(tv("（还没有自定义规则）", 11, C_MUTED, false));
+        }
+        for (int i = 0; i < rules.size(); i++)
+        {
+            final int idx = i;
+            final String[] r = rules.get(i);
+            LinearLayout rr = row();
+            String rn = r.length > 3 ? r[3] : "";
+            String label = (rn.length() > 0 ? rn + "：" : "") + (r[0].equals("before") ? "在前：" : "在后：") + r[1] + "  " + (r[0].equals("before") ? "→" : "←") + "  " + r[2];
+            TextView lt = tv(label, 12, C_TEXT, false);
+            lt.setOnClickListener(new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    renameCustomRule(idx);
+                }
+            });
+            rr.addView(lt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView del = tv("✕", 14, C_BAD, true);
+            del.setPadding(dp(8), dp(4), dp(8), dp(4));
+            del.setOnClickListener(new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    List<String[]> rs = customRules();
+                    if (idx < rs.size())
+                    {
+                        rs.remove(idx);
+                        saveCustomRules(rs);
+                    }
+                    if (rcDlg != null)
+                    {
+                        rcDlg.dismiss();
+                    }
+                    rulesCenter();
+                }
+            });
+            rr.addView(del);
+            list.addView(rr, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        box.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.min(dp(200), dp(30) + rules.size() * dp(34))));
+        if (rcDlg != null && rcDlg.isShowing())
+        {
+            rcDlg.dismiss();
+        }
+        rcDlg = new AlertDialog.Builder(this)
+            .setTitle("规则中心")
+            .setView(box)
+            .setNegativeButton("恢复默认", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    resetSortRules();
+                    if (rcDlg != null)
+                    {
+                        rcDlg.dismiss();
+                    }
+                    rulesCenter();
+                }
+            })
+            .setNeutralButton("添加规则", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    addCustomRuleDialog();
+                }
+            })
+            .setPositiveButton("关闭", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    smartSort();
+                }
+            })
+            .show();
+    }
+
+    // 恢复默认：清掉自定义规则（以及以后的规则开关；当前内置规则全部默认生效）
+    private void resetSortRules()
+    {
+        getSharedPreferences("launcher", MODE_PRIVATE).edit()
+            .remove("customSortRules")
+            .remove("ruleKeepHead")
+            .remove("ruleOfficial")
+            .remove("ruleHarmony")
+            .remove("ruleDeps")
+            .remove("ruleLoad")
+            .remove("ruleCommunity")
+            .apply();
+        toast("规则已恢复默认");
+    }
+
+    private void renameCustomRule(final int idx)
+    {
+        final List<String[]> rs = customRules();
+        if (idx < 0 || idx >= rs.size())
+        {
+            return;
+        }
+        String[] r = rs.get(idx);
+        final EditText e = new EditText(this);
+        e.setTextSize(13);
+        e.setTextColor(C_TEXT);
+        e.setHint("给这条规则起个名字（可空）");
+        e.setText(r.length > 3 ? r[3] : "");
+        new AlertDialog.Builder(this)
+            .setTitle("重命名规则")
+            .setView(e)
+            .setNegativeButton("取消", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    rulesCenter();
+                }
+            })
+            .setPositiveButton("保存", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    List<String[]> rs2 = customRules();
+                    if (idx < rs2.size())
+                    {
+                        String[] r2 = rs2.get(idx);
+                        rs2.set(idx, new String[] { r2[0], r2[1], r2[2], e.getText().toString().trim() });
+                        saveCustomRules(rs2);
+                    }
+                    if (rcDlg != null)
+                    {
+                        rcDlg.dismiss();
+                    }
+                    rulesCenter();
+                }
+            })
+            .show();
+    }
+
+    private void addCustomRuleDialog()
+    {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(10), dp(14), dp(4));
+        box.addView(tv("填模组的 packageId（如 brrainz.harmony）", 11, C_MUTED, false));
+        final EditText ea = new EditText(this);
+        ea.setHint("模组 A 的 packageId");
+        ea.setTextSize(13);
+        ea.setTextColor(C_TEXT);
+        box.addView(ea);
+        final EditText eb = new EditText(this);
+        eb.setHint("模组 B 的 packageId");
+        eb.setTextSize(13);
+        eb.setTextColor(C_TEXT);
+        box.addView(eb);
+        final EditText en = new EditText(this);
+        en.setHint("名称（可选，比如：兼容补丁要放这）");
+        en.setTextSize(13);
+        en.setTextColor(C_TEXT);
+        box.addView(en);
+        final android.widget.RadioGroup rg = new android.widget.RadioGroup(this);
+        android.widget.RadioButton r1 = new android.widget.RadioButton(this);
+        r1.setText("A 必须在 B 前面");
+        r1.setId(1);
+        r1.setChecked(true);
+        android.widget.RadioButton r2 = new android.widget.RadioButton(this);
+        r2.setText("A 必须在 B 后面");
+        r2.setId(2);
+        rg.addView(r1);
+        rg.addView(r2);
+        box.addView(rg);
+        new AlertDialog.Builder(this)
+            .setTitle("添加自定义规则")
+            .setView(box)
+            .setNegativeButton("取消", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    rulesCenter();
+                }
+            })
+            .setPositiveButton("添加", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    String a1 = ea.getText().toString().trim();
+                    String b1 = eb.getText().toString().trim();
+                    if (a1.length() == 0 || b1.length() == 0 || a1.equals(b1))
+                    {
+                        toast("A / B 不能为空且不能相同");
+                        return;
+                    }
+                    List<String[]> rs = customRules();
+                    rs.add(new String[] { rg.getCheckedRadioButtonId() == 2 ? "after" : "before", a1, b1, en.getText().toString().trim() });
+                    saveCustomRules(rs);
+                    if (rcDlg != null)
+                    {
+                        rcDlg.dismiss();
+                    }
+                    rulesCenter();
+                }
+            })
+            .show();
     }
 
     private void doSmartSort()
     {
+        android.content.SharedPreferences sr = getSharedPreferences("launcher", MODE_PRIVATE);
+        boolean rHead = sr.getBoolean("ruleKeepHead", true);
+        boolean rOfficial = sr.getBoolean("ruleOfficial", true);
+        boolean rHarmony = sr.getBoolean("ruleHarmony", true);
+        boolean rDeps = sr.getBoolean("ruleDeps", true);
+        boolean rLoad = sr.getBoolean("ruleLoad", true);
         List<String> next = new ArrayList<String>(order);
         // Mods the player put in front of Core stay there, then official content in the game's order and Harmony.
         List<String> head = new ArrayList<String>();
         int coreAt = next.indexOf(OFFICIAL);
-        if (coreAt > 0)
+        if (coreAt > 0 && rHead)
         {
             for (int i = 0; i < coreAt; i++)
             {
@@ -4753,6 +5244,10 @@ public final class LauncherActivity extends Activity
         next.add(at++, OFFICIAL);
         for (String dlc : DLCS)
         {
+            if (!rOfficial)
+            {
+                break;
+            }
             if (next.remove(dlc))
             {
                 if (at > next.size())
@@ -4762,7 +5257,7 @@ public final class LauncherActivity extends Activity
                 next.add(at++, dlc);
             }
         }
-        if (next.remove(HARMONY))
+        if (rHarmony && next.remove(HARMONY))
         {
             if (at > next.size())
             {
@@ -4781,9 +5276,16 @@ public final class LauncherActivity extends Activity
                 {
                     continue;
                 }
-                List<String> after = new ArrayList<String>(mod.deps);
-                after.addAll(mod.after);
-                after.addAll(mod.forceAfter);
+                List<String> after = new ArrayList<String>();
+                if (rDeps)
+                {
+                    after.addAll(mod.deps);
+                }
+                if (rLoad)
+                {
+                    after.addAll(mod.after);
+                    after.addAll(mod.forceAfter);
+                }
                 for (String need : after)
                 {
                     int j = next.indexOf(need);
@@ -4794,8 +5296,12 @@ public final class LauncherActivity extends Activity
                         changed = true;
                     }
                 }
-                List<String> before = new ArrayList<String>(mod.before);
-                before.addAll(mod.forceBefore);
+                List<String> before = new ArrayList<String>();
+                if (rLoad)
+                {
+                    before.addAll(mod.before);
+                    before.addAll(mod.forceBefore);
+                }
                 for (String first : before)
                 {
                     int j = next.indexOf(first);
@@ -4810,6 +5316,144 @@ public final class LauncherActivity extends Activity
             if (!changed)
             {
                 break;
+            }
+        }
+        List<String[]> crs = customRules();
+        for (int ci = 0; ci < crs.size(); ci++)
+        {
+            String[] r = crs.get(ci);
+            if (r == null || r.length < 3)
+            {
+                continue;
+            }
+            int ia = next.indexOf(r[1]);
+            int ib = next.indexOf(r[2]);
+            if (ia < 0 || ib < 0 || ia == ib)
+            {
+                continue;
+            }
+            if ("before".equals(r[0]) && ia > ib)
+            {
+                next.remove(ia);
+                int ib2 = next.indexOf(r[2]);
+                next.add(Math.max(0, ib2), r[1]);
+            }
+            else if ("after".equals(r[0]) && ia < ib)
+            {
+                next.remove(ia);
+                int ib2 = next.indexOf(r[2]);
+                next.add(Math.min(next.size(), ib2 + 1), r[1]);
+            }
+        }
+        if (sr.getBoolean("ruleCommunity", true) && new File(game, "communityRules.json").isFile())
+        {
+            try
+            {
+                org.json.JSONObject crj = new org.json.JSONObject(read(new File(game, "communityRules.json")));
+                org.json.JSONObject rules = crj.optJSONObject("rules");
+                if (rules != null)
+                {
+                    List<String> tops = new ArrayList<String>();
+                    List<String> bottoms = new ArrayList<String>();
+                    java.util.Iterator<String> it = rules.keys();
+                    while (it.hasNext())
+                    {
+                        String rid = it.next();
+                        org.json.JSONObject rr = rules.optJSONObject(rid);
+                        if (rr == null)
+                        {
+                            continue;
+                        }
+                        if (rr.has("loadTop"))
+                        {
+                            tops.add(rid);
+                        }
+                        if (rr.has("loadBottom"))
+                        {
+                            bottoms.add(rid);
+                        }
+                    }
+                    for (int k = 0; k < tops.size(); k++)
+                    {
+                        int idx = idxCi(next, tops.get(k));
+                        if (idx > 0)
+                        {
+                            String id = next.remove(idx);
+                            next.add(0, id);
+                        }
+                    }
+                    for (int k = 0; k < bottoms.size(); k++)
+                    {
+                        int idx = idxCi(next, bottoms.get(k));
+                        if (idx >= 0 && idx != next.size() - 1)
+                        {
+                            String id = next.remove(idx);
+                            next.add(id);
+                        }
+                    }
+                    for (int pass = 0; pass < 4; pass++)
+                    {
+                        boolean changed = false;
+                        java.util.Iterator<String> it2 = rules.keys();
+                        while (it2.hasNext())
+                        {
+                            String rid = it2.next();
+                            org.json.JSONObject rr = rules.optJSONObject(rid);
+                            if (rr == null)
+                            {
+                                continue;
+                            }
+                            int mi = idxCi(next, rid);
+                            if (mi < 0)
+                            {
+                                continue;
+                            }
+                            org.json.JSONObject la = rr.optJSONObject("loadAfter");
+                            if (la != null)
+                            {
+                                java.util.Iterator<String> tg = la.keys();
+                                while (tg.hasNext())
+                                {
+                                    String tid = tg.next();
+                                    int ti = idxCi(next, tid);
+                                    int mi2 = idxCi(next, rid);
+                                    if (ti >= 0 && mi2 >= 0 && ti > mi2)
+                                    {
+                                        String id = next.remove(mi2);
+                                        int ti2 = idxCi(next, tid);
+                                        next.add(Math.min(next.size(), ti2 + 1), id);
+                                        changed = true;
+                                    }
+                                }
+                            }
+                            org.json.JSONObject lb = rr.optJSONObject("loadBefore");
+                            if (lb != null)
+                            {
+                                java.util.Iterator<String> tg = lb.keys();
+                                while (tg.hasNext())
+                                {
+                                    String tid = tg.next();
+                                    int ti = idxCi(next, tid);
+                                    int mi2 = idxCi(next, rid);
+                                    if (ti >= 0 && mi2 >= 0 && ti < mi2)
+                                    {
+                                        String id = next.remove(mi2);
+                                        next.add(ti, id);
+                                        changed = true;
+                                    }
+                                }
+                            }
+                        }
+                        if (!changed)
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                android.util.Log.w("port17", "community rules: " + e.getMessage());
             }
         }
         order.clear();
@@ -4906,31 +5550,55 @@ public final class LauncherActivity extends Activity
     // ---- snapshots: named mod-order presets (they are the game's ModsConfig.xml load orders) ----
 
     // 快照：拆成「保存」与「读取」两个入口
+    // 快照：泰南风大按钮弹窗（保存 / 读取 / 读取游戏内排序）
     private void snapshotChoice()
     {
-        final String[] opts = { "保存快照（存下当前排序）", "读取快照…（选一个：写入游戏 / 载入草稿）", "读取游戏内排序（ModsConfig → 草稿）", "取消" };
-        new AlertDialog.Builder(this)
-            .setTitle("快照")
-            .setItems(opts, new DialogInterface.OnClickListener()
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(10), dp(14), dp(4));
+        LinearLayout.LayoutParams big = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
+        box.addView(btnPrimary("保存快照（存下当前排序）", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
             {
-                @Override
-                public void onClick(DialogInterface d, int w)
+                if (snapChoiceDlg != null)
                 {
-                    if (w == 0)
-                    {
-                        saveSnapshot();
-                    }
-                    else if (w == 1)
-                    {
-                        listSnapshots();
-                    }
-                    else if (w == 2)
-                    {
-                        loadAsync();
-                    }
+                    snapChoiceDlg.dismiss();
                 }
-            })
-            .show();
+                saveSnapshot();
+            }
+        }), big);
+        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        p2.topMargin = dp(8);
+        box.addView(btnPrimary("读取快照…（写入游戏 / 载入草稿）", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                if (snapChoiceDlg != null)
+                {
+                    snapChoiceDlg.dismiss();
+                }
+                snapListBack = true;
+                listSnapshots();
+            }
+        }), p2);
+        LinearLayout.LayoutParams p3 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        p3.topMargin = dp(8);
+        box.addView(btnPrimary("读取游戏内排序（ModsConfig → 草稿）", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                if (snapChoiceDlg != null)
+                {
+                    snapChoiceDlg.dismiss();
+                }
+                loadAsync();
+            }
+        }), p3);
+        snapChoiceDlg = new AlertDialog.Builder(this).setTitle("快照").setView(box).setNegativeButton("取消", null).show();
     }
 
     private void saveSnapshot()
@@ -5180,7 +5848,17 @@ public final class LauncherActivity extends Activity
         snapListDlg = new AlertDialog.Builder(this)
             .setTitle("快照（模组排序）")
             .setView(sv)
-            .setNegativeButton("关闭", null)
+            .setNegativeButton("关闭", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    if (snapListBack)
+                    {
+                        snapshotChoice();
+                    }
+                }
+            })
             .show();
     }
 
@@ -5677,6 +6355,14 @@ public final class LauncherActivity extends Activity
     protected void onActivityResult(int request, int result, Intent data)
     {
         super.onActivityResult(request, result, data);
+        if (request == REQ_RULES_JSON)
+        {
+            if (result == RESULT_OK && data != null && data.getData() != null)
+            {
+                importRulesFromUri(data.getData());
+            }
+            return;
+        }
         if (request == REQ_SAVE_EXPORT_ONE)
         {
             if (result != RESULT_OK || data == null || data.getData() == null || pendingSaveExport == null)
@@ -6777,22 +7463,75 @@ public final class LauncherActivity extends Activity
         {
             return;
         }
+        int first = modList.getFirstVisiblePosition();
+        int cnt = modList.getChildCount();
+        for (int i = 0; i < cnt; i++)
+        {
+            View ch = modList.getChildAt(i);
+            if (ch == null)
+            {
+                continue;
+            }
+            ch.setBackgroundColor(0xFF1E242C);
+            ch.setAlpha(1f);
+            View oa = ch.findViewWithTag("tynanArrow");
+            if (oa != null)
+            {
+                oa.setVisibility(View.GONE);
+            }
+        }
         int[] loc = new int[2];
         modList.getLocationOnScreen(loc);
         int pos = modList.pointToPosition((int)(rawX - loc[0]), (int)(rawY - loc[1]));
-        if (dragHoverView != null)
+        int fromPos = -1;
+        for (int i = 0; i < activeView.size(); i++)
         {
-            dragHoverView = null;
+            if (activeView.get(i).id.equals(dragModId))
+            {
+                fromPos = i;
+                break;
+            }
+        }
+        if (fromPos >= 0)
+        {
+            View fv = modList.getChildAt(fromPos - first);
+            if (fv != null)
+            {
+                fv.setAlpha(0.38f);
+                dragHoverView = fv;
+            }
         }
         if (pos < 0 || pos >= activeView.size())
         {
             return;
         }
-        View cv = modList.getChildAt(pos - modList.getFirstVisiblePosition());
-        if (cv != null)
+        int lo = pos;
+        int hi = pos;
+        if (fromPos >= 0)
         {
-            cv.setBackgroundColor(0xFF3A3320);
-            dragHoverView = cv;
+            lo = Math.min(pos, fromPos);
+            hi = Math.max(pos, fromPos);
+        }
+        for (int p = lo; p <= hi; p++)
+        {
+            if (p == fromPos)
+            {
+                continue;
+            }
+            View cv = modList.getChildAt(p - first);
+            if (cv != null)
+            {
+                cv.setBackgroundColor(0xFF3A3320);
+            }
+        }
+        View tgt = modList.getChildAt(pos - first);
+        if (tgt != null)
+        {
+            View na = tgt.findViewWithTag("tynanArrow");
+            if (na != null)
+            {
+                na.setVisibility(View.VISIBLE);
+            }
         }
     }
 
@@ -7497,28 +8236,95 @@ public final class LauncherActivity extends Activity
         return fb.toString().trim();
     }
 
+    private void pickRulesJson()
+    {
+        try
+        {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, REQ_RULES_JSON);
+        }
+        catch (Exception e)
+        {
+            toast("打不开文件选择器：" + e.getMessage());
+        }
+    }
+
+    private void importRulesFromUri(Uri uri)
+    {
+        try
+        {
+            InputStream in = getContentResolver().openInputStream(uri);
+            if (in == null)
+            {
+                toast("读不到文件");
+                return;
+            }
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0)
+            {
+                bo.write(buf, 0, n);
+            }
+            in.close();
+            String text = bo.toString("UTF-8");
+            org.json.JSONObject j = new org.json.JSONObject(text);
+            org.json.JSONObject rules = j.optJSONObject("rules");
+            if (rules == null)
+            {
+                toast("不是社区规则格式（缺少 rules 对象）");
+                return;
+            }
+            if (!write(new File(game, "communityRules.json"), text))
+            {
+                toast("写入失败");
+                return;
+            }
+            communityCache = null;
+            communityCacheTime = 0;
+            toast("已导入社区规则：" + rules.length() + " 条（game/communityRules.json）");
+        }
+        catch (Exception e)
+        {
+            toast("导入失败：" + e.getMessage());
+        }
+    }
+
     private void importMenu()
     {
-        final String[] opts = { "导入 zip（可多选，一个 zip 可含多个模组）", "导入文件夹（里面的模组全部导入）" };
-        new AlertDialog.Builder(this)
-            .setTitle("导入模组")
-            .setItems(opts, new DialogInterface.OnClickListener()
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(10), dp(14), dp(4));
+        LinearLayout.LayoutParams big = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
+        box.addView(btnPrimary("导入 zip（可多选，一个 zip 可含多个模组）", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
             {
-                @Override
-                public void onClick(DialogInterface d, int w)
+                if (importDlg != null)
                 {
-                    if (w == 0)
-                    {
-                        pickModZips();
-                    }
-                    else
-                    {
-                        pickModFolder();
-                    }
+                    importDlg.dismiss();
                 }
-            })
-            .setNegativeButton("取消", null)
-            .show();
+                pickModZips();
+            }
+        }), big);
+        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        p2.topMargin = dp(8);
+        box.addView(btnPrimary("导入文件夹（里面的模组全部导入）", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                if (importDlg != null)
+                {
+                    importDlg.dismiss();
+                }
+                pickModFolder();
+            }
+        }), p2);
+        importDlg = new AlertDialog.Builder(this).setTitle("导入模组").setView(box).setNegativeButton("取消", null).show();
     }
 
     // ---- import from a folder (one mod, or a folder that holds several mods) ----
@@ -7856,6 +8662,17 @@ public final class LauncherActivity extends Activity
         }
         root.addView(box, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         aiSwitchTab(Math.max(0, Math.min(3, aiTabIndex)));
+        LinearLayout recRow = new LinearLayout(this);
+        recRow.setPadding(dp(12), dp(4), dp(12), dp(8));
+        recRow.addView(btnSmall("AI 记录…（game/ai-records）", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                aiRecordsDialog(false);
+            }
+        }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)));
+        root.addView(recRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return root;
     }
 
@@ -9347,6 +10164,34 @@ public final class LauncherActivity extends Activity
 
     private void aiCall(final JSONArray messages, final String what, final boolean record, final AiCb cb)
     {
+        int g0 = Math.max(0, Math.min(3, aiTabIndex));
+        String w0 = what == null ? "" : what;
+        if (w0.indexOf("排序") >= 0)
+        {
+            g0 = 3;
+        }
+        else if (w0.indexOf("红字") >= 0)
+        {
+            g0 = 2;
+        }
+        else if (w0.indexOf("汉化") >= 0 || w0.indexOf("译") >= 0)
+        {
+            g0 = 0;
+        }
+        else if (w0.indexOf("编辑") >= 0)
+        {
+            g0 = 1;
+        }
+        final int aiGrp = g0;
+        if (aiBusyTab[aiGrp])
+        {
+            toast("这个 AI 功能正在处理中，请稍候再试（避免重复消耗 token）");
+            return;
+        }
+        aiBusyTab[aiGrp] = true;
+        setAiTabBusyUi(aiGrp, true);
+        toast("正在使用 AI：" + what + "…");
+
         final String url = aiUrlBox == null ? "" : aiUrlBox.getText().toString().trim();
         final String model = aiModelBox == null ? "" : aiModelBox.getText().toString().trim();
         final String key = aiKeyBox == null ? "" : aiKeyBox.getText().toString().trim();
@@ -9475,6 +10320,8 @@ public final class LauncherActivity extends Activity
                     @Override
                     public void run()
                     {
+                        aiBusyTab[aiGrp] = false;
+                        setAiTabBusyUi(aiGrp, false);
                         if (ferr != null)
                         {
                             if (aiStatus != null)
@@ -9485,10 +10332,35 @@ public final class LauncherActivity extends Activity
                             toast("AI 请求失败：" + ferr);
                             return;
                         }
+                        aiBusyTab[aiGrp] = false;
+                        setAiTabBusyUi(aiGrp, false);
                         if (aiStatus != null)
                         {
                             aiStatus.setTextColor(C_MUTED);
                             aiStatus.setText("完成：" + what);
+                        }
+                        try
+                        {
+                            if (what != null && (what.indexOf("排序") >= 0 || what.indexOf("红字") >= 0))
+                            {
+                                java.io.File dir = new java.io.File(game, "ai-records");
+                                if (!dir.exists())
+                                {
+                                    dir.mkdirs();
+                                }
+                                String ts = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(new java.util.Date());
+                                java.io.File rf = new java.io.File(dir, ts + (what.indexOf("排序") >= 0 ? "_sort.txt" : "_error.txt"));
+                                write(rf, fcontent);
+                                java.io.File[] fl = dir.listFiles();
+                                int cnt = fl == null ? 0 : fl.length;
+                                if (cnt > 10)
+                                {
+                                    toast("AI 记录已有 " + cnt + " 条，可以把不需要的清理掉");
+                                }
+                            }
+                        }
+                        catch (Throwable ignored)
+                        {
                         }
                         if (record)
                         {
@@ -11494,6 +12366,92 @@ public final class LauncherActivity extends Activity
                     }
                 }
             }
+            boolean orangeBang = false;
+            boolean orangeQ = false;
+            try
+            {
+                org.json.JSONObject crules = communityRulesCached();
+                if (crules != null && active && order.contains(mod.id))
+                {
+                    org.json.JSONObject rr = crules.optJSONObject(mod.id.toLowerCase(Locale.US));
+                    if (rr == null)
+                    {
+                        rr = crules.optJSONObject(mod.id);
+                    }
+                    if (rr != null)
+                    {
+                        org.json.JSONObject inc = rr.optJSONObject("incompatibleWith");
+                        if (inc != null && inc.length() > 0)
+                        {
+                            redBang = true;
+                        }
+                        int mi = order.indexOf(mod.id);
+                        if (rr.has("loadTop") && mi > 0)
+                        {
+                            orangeBang = true;
+                        }
+                        if (rr.has("loadBottom") && mi < order.size() - 1)
+                        {
+                            orangeBang = true;
+                        }
+                        org.json.JSONObject la = rr.optJSONObject("loadAfter");
+                        if (la != null)
+                        {
+                            java.util.Iterator<String> tg = la.keys();
+                            while (tg.hasNext())
+                            {
+                                int ti = orderIndexCi(tg.next());
+                                if (ti >= 0 && ti > mi)
+                                {
+                                    orangeQ = true;
+                                }
+                            }
+                        }
+                        org.json.JSONObject lb = rr.optJSONObject("loadBefore");
+                        if (lb != null)
+                        {
+                            java.util.Iterator<String> tg = lb.keys();
+                            while (tg.hasNext())
+                            {
+                                int ti = orderIndexCi(tg.next());
+                                if (ti >= 0 && ti < mi)
+                                {
+                                    orangeQ = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                if (active && order.contains(mod.id))
+                {
+                    int mi = order.indexOf(mod.id);
+                    List<String[]> crs = customRules();
+                    for (int ci = 0; ci < crs.size(); ci++)
+                    {
+                        String[] r = crs.get(ci);
+                        if (r == null || r.length < 3 || !r[1].equalsIgnoreCase(mod.id))
+                        {
+                            continue;
+                        }
+                        int ti = orderIndexCi(r[2]);
+                        if (ti < 0)
+                        {
+                            continue;
+                        }
+                        if ("before".equals(r[0]) && ti < mi)
+                        {
+                            orangeQ = true;
+                        }
+                        else if ("after".equals(r[0]) && ti > mi)
+                        {
+                            orangeQ = true;
+                        }
+                    }
+                }
+            }
+            catch (Throwable ignored)
+            {
+            }
             String mark = null;
             int markColor = 0;
             if (redBang)
@@ -11506,6 +12464,16 @@ public final class LauncherActivity extends Activity
                 mark = "!";
                 markColor = C_WARN;
             }
+            else if (orangeBang)
+            {
+                mark = "!";
+                markColor = 0xFFE08A3C;
+            }
+            else if (orangeQ)
+            {
+                mark = "?";
+                markColor = 0xFFE08A3C;
+            }
             else if (warnOld)
             {
                 mark = "?";
@@ -11516,6 +12484,36 @@ public final class LauncherActivity extends Activity
                 mark = "?";
                 markColor = C_WARN;
             }
+            android.view.View tynanArrow = new android.view.View(LauncherActivity.this)
+            {
+                @Override
+                protected void onDraw(android.graphics.Canvas canvas)
+                {
+                    float w = getWidth();
+                    float h = getHeight();
+                    if (w < 2f || h < 2f)
+                    {
+                        return;
+                    }
+                    android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                    p.setShader(new android.graphics.LinearGradient(0, h, w, 0, 0xFF8A6A1F, 0xFFF6DA6E, android.graphics.Shader.TileMode.CLAMP));
+                    android.graphics.Path path = new android.graphics.Path();
+                    path.moveTo(w * 0.90f, h * 0.5f);
+                    path.lineTo(w * 0.10f, h * 0.08f);
+                    path.lineTo(w * 0.10f, h * 0.92f);
+                    path.close();
+                    canvas.drawPath(path, p);
+                    p.setShader(null);
+                    p.setStyle(android.graphics.Paint.Style.STROKE);
+                    p.setStrokeWidth(1.2f);
+                    p.setColor(0xFF3A2E10);
+                    canvas.drawPath(path, p);
+                }
+            };
+            tynanArrow.setTag("tynanArrow");
+            tynanArrow.setVisibility(View.GONE);
+            row.addView(tynanArrow, new LinearLayout.LayoutParams(dp(14), dp(14)));
+
             TextView num = tv(selMode ? (checked ? "☑" : "☐") : ("#" + pad3(position + 1)), selMode ? 15 : 11,
                 selMode ? (checked ? C_GOLD : C_MUTED) : (picked ? C_GOLD : C_MUTED), selMode ? checked : picked);
             num.setGravity(Gravity.CENTER_VERTICAL);
