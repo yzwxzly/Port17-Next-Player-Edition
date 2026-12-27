@@ -2,6 +2,18 @@
 
 > **本仓库是 Port17 的 Fork「Port17 Next」**：新增模组工作台（批量管理、拖动排序、快照、性能卡）、启动器界面大小 / 横竖屏、HUD 分区缩放、局内悬浮窗（P17）、AI 汉化 / 红字排错等。改动清单与构建说明见 **[FORK.md](FORK.md)**，致谢见 `docs/CREDITS.md`。
 
+
+## 本 Fork 亮点（Port17 Next Player Edition）
+
+- **模组工作台**：已启用/未启用分页、批量管理、拖动排序（区间高亮 + 泰南风三角箭头）、长按移动模式、快照、性能模组卡、状态图标（红/黄/橙 ▲!?）
+- **规则中心**：内置 5 条规则开关；自定义规则（A 在 B 前/后，可命名/重命名）；**导入 RimSort 社区规则 `communityRules.json`**（loadAfter/loadBefore/loadTop/loadBottom/incompatibleWith）
+- **AI 工具**：OpenAI 兼容接口（DeepSeek / 硅基流动 / OpenAI / Claude / 通用）；智能汉化、译文编辑、红字排错（含离线归因）、AI 排序（记录保存 / 重读 / 应用 / 删除，超 10 条提醒）
+- **内置虚拟按键**（移植自 VirtualPad 1.3.0, MIT）：边框/贴纸、鼠标模式、十字键（Minecraft 基岩版式 8 向）、键鼠自动隐藏
+- **界面与 HUD**：全局 UI 缩放、HUD 分区缩放、启动器界面大小与横竖屏切换、局内悬浮窗（P17 面板）
+- **快照**：保存/读取分开；读取时可一并读取游戏内排序；删除即时刷新
+
+> English: a fan-modified fork of [samilry/rimworld-android-port](https://github.com/samilry/rimworld-android-port). Adds a mod workbench (batch ops, drag sort, snapshots, performance card, status icons), a rule center (built-in toggles, custom rules, import of RimSort community `communityRules.json`), AI tools (translation, error diagnosis, AI sorting with saved records), the built-in virtual pad, UI/HUD scaling and an in-game overlay. See [FORK.md](FORK.md) for details.
+
 **中文** · [English](#english)
 
 > 非官方玩家项目，与 Ludeon Studios 无关，也未经其认可。本仓库不含 RimWorld 的任何代码、素材或二进制文件，给玩家用的安卓安装包里也没有；运行需要玩家自己拥有的正版游戏。见文末[免责声明](#免责声明)。

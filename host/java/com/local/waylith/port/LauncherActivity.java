@@ -496,7 +496,7 @@ public final class LauncherActivity extends Activity
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setPadding(dp(10), 0, 0, 0);
-        titles.addView(tv("Port17 启动器", 20, C_TEXT, true));
+        titles.addView(tv("Port17: RimDuck", 20, C_TEXT, true));
         homeSub = tv("读取中…", 12, C_MUTED, false);
         status = homeSub;
         titles.addView(homeSub);
