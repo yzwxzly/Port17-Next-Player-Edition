@@ -47,3 +47,7 @@ WorkshopAndroidDownloader 为独立开源项目（见其仓库 LICENSE）；本�
 - 搜索结果页的 HTML 已改成内嵌 JSON（`\"publishedfileid\":\"<id>\"` + 后面约 200 字节的 `\"title\":\"…\"`）；
   Bridge.parseSearch 用这个格式匹配（旧的 `data-publishedfileid` / `workshopItem` 已无）。
 - 适配层源码：`tools/workshop-adapter/Bridge.kt`（编译时放到 kotlin 源里一起编）。
+
+## zstd（VZstd chunk）2026-12-31
+- zstd-jni 的原生库是 glibc 的，Android 用不了 → 换成 **io.airlift:aircompressor 2.0.3**（纯 Java Zstandard 解压，255KB）。
+  WorkshopChunkProcessor.decompressVzstd 改为 io.airlift.compress.zstd.ZstdDecompressor().decompress(...)；d8 输入加 aircompressor.jar。
