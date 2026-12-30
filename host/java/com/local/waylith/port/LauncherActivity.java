@@ -968,17 +968,33 @@ public final class LauncherActivity extends Activity
         {
             top.addView(wsRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
-        LinearLayout saveRow = row();
-        saveRow.setPadding(0, dp(6), 0, 0);
-        saveRow.addView(btnPrimary("保存并打开游戏", new View.OnClickListener()
+        if (landCompact)
         {
-            @Override
-            public void onClick(View v)
+            LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(dp(150), dp(32));
+            svlp.leftMargin = dp(6);
+            l1.addView(btnPrimary("保存并打开游戏", new View.OnClickListener()
             {
-                saveAndStart(false);
-            }
-        }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)));
-        top.addView(saveRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                @Override
+                public void onClick(View v)
+                {
+                    saveAndStart(false);
+                }
+            }), svlp);
+        }
+        else
+        {
+            LinearLayout saveRow = row();
+            saveRow.setPadding(0, dp(6), 0, 0);
+            saveRow.addView(btnPrimary("保存并打开游戏", new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    saveAndStart(false);
+                }
+            }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)));
+            top.addView(saveRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         root.addView(top);
 
         // 已启用 / 未启用 分段
@@ -1078,7 +1094,10 @@ public final class LauncherActivity extends Activity
         chips.addView(chipAll, cp1);
         chips.addView(chipBad, cp2);
         chips.addView(chipDll, cp3);
-        root.addView(chips, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (!landCompact)
+        {
+            root.addView(chips, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
 
         search = new EditText(this);
         search.setHint("筛选已启用 / ID / #序号…");
@@ -1107,8 +1126,8 @@ public final class LauncherActivity extends Activity
             {
             }
         });
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
-        sp.topMargin = dp(6);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(landCompact ? 34 : 40));
+        sp.topMargin = dp(landCompact ? 4 : 6);
         root.addView(search, sp);
 
         selBar = new LinearLayout(this);
@@ -1163,7 +1182,10 @@ public final class LauncherActivity extends Activity
         TextView hintTv = tv("长按模组可单独调整排序 · 单击查看简介 · 双击启用 / 停用", 11, C_MUTED, false);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hp.topMargin = dp(6);
-        root.addView(hintTv, hp);
+        if (!landCompact)
+        {
+            root.addView(hintTv, hp);
+        }
 
         modList = new ListView(this);
         modList.setBackgroundColor(C_CARD);
@@ -3380,7 +3402,7 @@ public final class LauncherActivity extends Activity
 
     private LinearLayout.LayoutParams btnSmallWeight()
     {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(34), 1f);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(landCompact ? 26 : 34), 1f);
         p.setMargins(dp(3), 0, dp(3), 0);
         return p;
     }

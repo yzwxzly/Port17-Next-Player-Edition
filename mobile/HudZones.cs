@@ -22,6 +22,7 @@ namespace PortMobile
 		private static float global = 1f, main = 1f, res = 1f, arch = 1f;
 		private static bool sync;
 		private static readonly List<Matrix4x4> stack = new List<Matrix4x4>();
+		private static readonly List<bool> archStack = new List<bool>();
 
 		public static void Start(Harmony harmony)
 		{
@@ -33,7 +34,22 @@ namespace PortMobile
 				TryPatch(harmony, typeof(AlertsReadout), "AlertsReadoutOnGUI", nameof(BeforeAlerts), nameof(AfterGlobal));
 				TryPatch(harmony, typeof(ResourceReadout), "ResourceReadoutOnGUI", nameof(BeforeRes), nameof(AfterGlobal));
 				TryPatch(harmony, typeof(MainButtonsRoot), "DoButtons", nameof(BeforeMain), nameof(AfterGlobal));
-				TryPatch(harmony, typeof(MainTabWindow_Architect), "DoWindowContents", nameof(BeforeArch), nameof(AfterGlobal));
+				try
+				{
+					MethodInfo wm = AccessTools.Method(typeof(Window), "WindowOnGUI");
+					if (wm == null)
+					{
+						Console.WriteLine("[mobile] hud zones: Window.WindowOnGUI not found");
+					}
+					else
+					{
+						harmony.Patch(wm, prefix: new HarmonyMethod(typeof(HudZones), nameof(BeforeWindowOnGUI)), finalizer: new HarmonyMethod(typeof(HudZones), nameof(AfterWindowOnGUI)));
+					}
+				}
+				catch (Exception e)
+				{
+					Console.WriteLine("[mobile] hud zones: architect window patch failed: " + e.Message);
+				}
 				Console.WriteLine("[mobile] hud zones: bottom-right " + global.ToString("F2") + ", main bar " + main.ToString("F2")
 					+ ", resources " + res.ToString("F2") + ", architect " + arch.ToString("F2") + (sync ? " (alerts follow)" : ""));
 			}
@@ -226,9 +242,28 @@ namespace PortMobile
 			Push(main, UI.screenWidth * 0.5f, UI.screenHeight);
 		}
 
-		public static void BeforeArch()
+		public static void BeforeWindowOnGUI(Window __instance)
 		{
-			Push(arch, 0f, UI.screenHeight);
+			bool on = __instance is MainTabWindow_Architect && Mathf.Abs(arch - 1f) > 0.001f;
+			archStack.Add(on);
+			if (on)
+			{
+				Push(arch, 0f, UI.screenHeight);
+			}
+		}
+
+		public static void AfterWindowOnGUI()
+		{
+			if (archStack.Count == 0)
+			{
+				return;
+			}
+			bool on = archStack[archStack.Count - 1];
+			archStack.RemoveAt(archStack.Count - 1);
+			if (on)
+			{
+				Pop();
+			}
 		}
 
 		public static void AfterGlobal()
