@@ -8791,6 +8791,24 @@ public final class LauncherActivity extends Activity
                         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
                         lp.topMargin = dp(4);
                         list.addView(dl, lp);
+                        TextView web = btnBox("在浏览器打开工坊页面", new View.OnClickListener()
+                        {
+                            @Override
+                            public void onClick(View v)
+                            {
+                                try
+                                {
+                                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://steamcommunity.com/sharedfiles/filedetails/?id=" + id)));
+                                }
+                                catch (Throwable e)
+                                {
+                                    toast("打不开浏览器：" + e.getMessage());
+                                }
+                            }
+                        });
+                        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+                        lp2.topMargin = dp(4);
+                        list.addView(web, lp2);
                     }
                 });
             }

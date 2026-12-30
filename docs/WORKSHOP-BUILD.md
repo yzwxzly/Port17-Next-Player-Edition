@@ -40,3 +40,10 @@ WorkshopAndroidDownloader 为独立开源项目（见其仓库 LICENSE）；本�
   libSystem.Security.Cryptography.Native 找不到 Java 类直接 SIGABRT（"GetClassGRef: class net/dot/android/crypto/DotnetProxyTrustManager was not found"）。
   → d8 输入必须带上 `/root/workspace/tools/dotnet-android-coreclr/runtimes/android-arm64/native/libSystem.Security.Cryptography.Native.Android.dex`。
 - apksigner 被杀时可能留下不完整的输出文件：判断签名成功要看退出码 + zipfile.testzip()，不能只看文件存在。
+
+## 再记两个坑（2026-12-31 修）
+- **kotlinx-serialization 编译器插件必须加**：`K2JVMCompiler ... -Xplugin=kotlin-serialization-compiler-plugin-embeddable-2.2.21.jar`，
+  否则运行时报 "Serializer for class 'GetPublishedFileDetailsEnvelope' is not found"（@Serializable 的 $$serializer 不会生成）。
+- 搜索结果页的 HTML 已改成内嵌 JSON（`\"publishedfileid\":\"<id>\"` + 后面约 200 字节的 `\"title\":\"…\"`）；
+  Bridge.parseSearch 用这个格式匹配（旧的 `data-publishedfileid` / `workshopItem` 已无）。
+- 适配层源码：`tools/workshop-adapter/Bridge.kt`（编译时放到 kotlin 源里一起编）。

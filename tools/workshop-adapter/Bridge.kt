@@ -1,0 +1,95 @@
+package port17.workshop
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import top.apricityx.workshop.steam.protocol.SteamDirectoryClient
+import top.apricityx.workshop.steam.protocol.newDefaultOkHttpClient
+import top.apricityx.workshop.workshop.*
+import java.io.File
+import java.net.URLEncoder
+
+interface WsCallback {
+    fun onState(state: String)
+    fun onProgress(written: Long, total: Long)
+    fun onLog(line: String)
+    fun onDone(ok: Boolean, message: String)
+}
+
+object Bridge {
+    @JvmStatic
+    fun details(appId: Long, id: Long): String {
+        return try {
+            val client = newDefaultOkHttpClient()
+            val resolver = PublishedFileResolver(client)
+            val r = runBlocking { resolver.resolve(appId.toUInt(), id.toULong()) }
+            r.metadataJson
+        } catch (e: Throwable) {
+            "ERR:" + (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    @JvmStatic
+    fun download(appId: Long, id: Long, outDir: String, cb: WsCallback) {
+        try {
+            val client = newDefaultOkHttpClient()
+            val resolver = PublishedFileResolver(client)
+            val direct = DirectWorkshopDownloader(client)
+            val dir = SteamDirectoryClient(client)
+            val ugc = UgcWorkshopDownloader(client, dir)
+            val engine = WorkshopDownloadEngine(resolver, direct, ugc)
+            val req = WorkshopDownloadRequest(appId.toUInt(), id.toULong(), File(outDir))
+            runBlocking {
+                engine.download(req).collect { ev ->
+                    when (ev) {
+                        is DownloadEvent.StateChanged -> cb.onState(ev.state.name)
+                        is DownloadEvent.LogAppended -> cb.onLog(ev.line)
+                        is DownloadEvent.Progress -> cb.onProgress(ev.writtenBytes, ev.totalBytes ?: -1L)
+                        is DownloadEvent.FileCompleted -> cb.onLog("file: " + ev.file.relativePath)
+                        is DownloadEvent.Completed -> cb.onDone(true, "完成 " + ev.files.size + " 个文件")
+                        is DownloadEvent.Failed -> cb.onDone(false, ev.message)
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            try { cb.onDone(false, e.message ?: e.javaClass.simpleName) } catch (_: Throwable) {}
+        }
+    }
+
+    @JvmStatic
+    fun search(appId: Long, query: String, page: Int): String {
+        return try {
+            val client = newDefaultOkHttpClient()
+            val q = URLEncoder.encode(query, "UTF-8")
+            val url = "https://steamcommunity.com/workshop/browse/?appid=" + appId + "&searchtext=" + q +
+                "&childpublishedfileid=0&browsesort=textsearch&section=readytouseitems&actualsort=textsearch&p=" + page
+            val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
+            val html = client.newCall(req).execute().use { it.body?.string().orEmpty() }
+            parseSearch(html)
+        } catch (e: Throwable) {
+            "ERR:" + (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    private fun parseSearch(html: String): String {
+        val out = StringBuilder()
+        val idRe = Regex("""\\?"publishedfileid\\?":\\?"(\d+)\\?"""")
+        val titleRe = Regex("""\\?"title\\?":\\?"([^"\\]*)""")
+        val seen = HashSet<String>()
+        var pos = 0
+        while (true) {
+            val m = idRe.find(html, pos) ?: break
+            val id = m.groupValues[1]
+            pos = m.range.last + 1
+            if (!seen.add(id)) continue
+            val end = minOf(html.length, m.range.last + 1 + 1500)
+            val window = html.substring(m.range.last + 1, end)
+            val title = titleRe.find(window)?.groupValues?.get(1) ?: ""
+            out.append(id).append('\t').append(unescape(title)).append('\n')
+        }
+        return out.toString()
+    }
+
+    private fun unescape(s: String): String =
+        s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
+}
