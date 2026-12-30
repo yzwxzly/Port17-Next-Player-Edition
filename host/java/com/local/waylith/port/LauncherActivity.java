@@ -494,6 +494,27 @@ public final class LauncherActivity extends Activity
         head.setGravity(Gravity.CENTER_VERTICAL);
         body.addView(head, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // 横屏：主页分两栏（左：实例 + 统计；右：启动准备 + 虚拟按键）
+        boolean twoCol = landCompact;
+        LinearLayout colL = null;
+        LinearLayout colR = null;
+        if (twoCol)
+        {
+            LinearLayout cols = new LinearLayout(this);
+            cols.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams lpL = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lpL.rightMargin = dp(6);
+            colL = new LinearLayout(this);
+            colL.setOrientation(LinearLayout.VERTICAL);
+            cols.addView(colL, lpL);
+            LinearLayout.LayoutParams lpR = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lpR.leftMargin = dp(6);
+            colR = new LinearLayout(this);
+            colR.setOrientation(LinearLayout.VERTICAL);
+            cols.addView(colR, lpR);
+            body.addView(cols, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
         android.view.View icon;
         android.graphics.Bitmap iconBmp = null;
         try
@@ -600,7 +621,14 @@ public final class LauncherActivity extends Activity
         wp2.leftMargin = dp(5);
         sec.addView(safeBtn, wp2);
         card.addView(sec, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        body.addView(card);
+        if (twoCol)
+        {
+            colL.addView(card);
+        }
+        else
+        {
+            body.addView(card);
+        }
 
         // 统计卡 2x2
         LinearLayout r1 = row();
@@ -609,7 +637,14 @@ public final class LauncherActivity extends Activity
         cw0.rightMargin = dp(5);
         r1.addView(statCard(0, "模组"), colWeight());
         r1.addView(statCard(1, "存档"), colWeight());
-        body.addView(r1, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (twoCol)
+        {
+            colL.addView(r1, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        else
+        {
+            body.addView(r1, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         LinearLayout memCard = statCard(2, "可用内存");
         memBar = new MemBar(this);
         LinearLayout.LayoutParams mbp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6));
@@ -618,7 +653,14 @@ public final class LauncherActivity extends Activity
         LinearLayout r2 = row();
         r2.addView(memCard, colWeight());
         r2.addView(statCard(3, "启动前检查"), colWeight());
-        body.addView(r2, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (twoCol)
+        {
+            colL.addView(r2, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        else
+        {
+            body.addView(r2, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
 
         // 启动准备
         LinearLayout prep = card();
@@ -667,7 +709,14 @@ public final class LauncherActivity extends Activity
             }
         });
         prep.addView(drow);
-        body.addView(prep);
+        if (twoCol)
+        {
+            colR.addView(prep);
+        }
+        else
+        {
+            body.addView(prep);
+        }
 
         // 虚拟按键：版面小预览，点开进启动器里的编辑器
         LinearLayout padCard = card();
@@ -696,7 +745,14 @@ public final class LauncherActivity extends Activity
                 switchTab(4);
             }
         });
-        body.addView(padCard);
+        if (twoCol)
+        {
+            colR.addView(padCard);
+        }
+        else
+        {
+            body.addView(padCard);
+        }
         return scroll;
     }
 
