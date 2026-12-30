@@ -27,3 +27,5 @@ Port17 Next（Port17 启动器改版）基于以下项目与思路。**凡是借
 - RimWorld 为 Ludeon Studios Inc. 的商标与版权作品；本项目为爱好者非官方移植改版，与 Ludeon Studios 无关，未经其认可，不含游戏本体与任何官方素材。运行需要玩家自己拥有的正版游戏。
 
 如认为某处未注明到位，欢迎指出，我们会修正。
+
+- **Apricityx/WorkshopAndroidDownloader**（Apache-2.0）：内置工坊的 Steam 协议与下载核心（steam-protocol / workshop-core）被编译进启动器，用于「游戏外工坊」对话框；不是复制其 UI 代码。

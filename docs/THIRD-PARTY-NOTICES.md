@@ -40,3 +40,6 @@ RimWorld 为 Ludeon Studios Inc. 的商标与版权作品。本项目是爱好�
 ---
 
 > 如果你发现本仓库的某处归属标注有遗漏或错误，欢迎指出，我们会补充/更正。
+
+## Apricityx/WorkshopAndroidDownloader (Apache-2.0)
+npm? no: https://github.com/Apricityx/WorkshopAndroidDownloader — its :steam-protocol and :workshop-core Kotlin sources (with a small adapter) are compiled into the launcher dex for the outside-game Steam Workshop dialog. License: Apache License 2.0.
