@@ -193,6 +193,7 @@ public final class LauncherActivity extends Activity
     private final Map<String, Bitmap> padCursorCache = new HashMap<String, Bitmap>();
     private float simX = 0.5f, simY = 0.5f;
     private boolean uiReady;
+    private TextView wsNotice;
     private boolean landCompact; // 横屏时页面整体缩紧一档（左栏导航 + 内容限宽）
     private static final float LAND_SCALE = 0.85f;
     private int pendingTab = -1, pendingModTab, pendingModFilter, pendingPadMode, pendingPadSel = -1;
@@ -841,6 +842,18 @@ public final class LauncherActivity extends Activity
         }), btnSmallWeight());
         moveTop.setVisibility(View.GONE);
         top.addView(moveTop, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        wsNotice = tv("", 12, C_GOLD, true);
+        wsNotice.setPadding(0, dp(8), 0, dp(2));
+        wsNotice.setVisibility(View.GONE);
+        wsNotice.setOnClickListener(new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                openWorkshop();
+            }
+        });
+        top.addView(wsNotice, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout saveRow = row();
         saveRow.setPadding(0, dp(6), 0, 0);
         saveRow.addView(btnPrimary("保存并打开游戏", new View.OnClickListener()
@@ -3961,8 +3974,43 @@ public final class LauncherActivity extends Activity
         return -1;
     }
 
+    private void refreshWorkshopNotice()
+    {
+        if (wsNotice == null)
+        {
+            return;
+        }
+        String line = "";
+        try
+        {
+            File f = new File(game, "workshop-updates.txt");
+            if (f.isFile())
+            {
+                String body = read(f).trim();
+                if (body.length() > 0)
+                {
+                    int n = body.split("\n").length;
+                    line = "Steam 创意工坊：" + n + " 个模组有更新（点此打开工坊）";
+                }
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
+        if (line.length() == 0)
+        {
+            wsNotice.setVisibility(View.GONE);
+        }
+        else
+        {
+            wsNotice.setText(line);
+            wsNotice.setVisibility(View.VISIBLE);
+        }
+    }
+
     private void refreshLists()
     {
+        refreshWorkshopNotice();
         if (!ready)
         {
             return;

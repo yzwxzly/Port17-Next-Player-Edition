@@ -124,6 +124,25 @@ namespace PortMobile
 		public static void Show(string[] mods)
 		{
 			names = mods ?? new string[0];
+			// 启动器的模组页 shows "N 个模组有更新" from this file (game/workshop-updates.txt).
+			try
+			{
+				string file = System.IO.Path.Combine(AppContext.BaseDirectory, "workshop-updates.txt");
+				if (names.Length == 0)
+				{
+					if (System.IO.File.Exists(file))
+					{
+						System.IO.File.Delete(file);
+					}
+				}
+				else
+				{
+					System.IO.File.WriteAllLines(file, names);
+				}
+			}
+			catch (Exception)
+			{
+			}
 		}
 
 		/// <summary>
