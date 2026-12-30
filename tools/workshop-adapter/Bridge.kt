@@ -18,10 +18,27 @@ interface WsCallback {
 }
 
 object Bridge {
+    private var proxyHost: String? = null
+    private var proxyPort: Int = 0
+
+    @JvmStatic
+    fun setProxy(host: String, port: Int) {
+        proxyHost = if (host.isNullOrBlank()) null else host
+        proxyPort = port
+    }
+
+    private fun client(): OkHttpClient {
+        val c = newDefaultOkHttpClient()
+        val h = proxyHost
+        return if (h != null && proxyPort > 0) {
+            c.newBuilder().proxy(java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress(h, proxyPort))).build()
+        } else c
+    }
+
     @JvmStatic
     fun details(appId: Long, id: Long): String {
         return try {
-            val client = newDefaultOkHttpClient()
+            val client = client()
             val resolver = PublishedFileResolver(client)
             val r = runBlocking { resolver.resolve(appId.toUInt(), id.toULong()) }
             r.metadataJson
@@ -33,7 +50,7 @@ object Bridge {
     @JvmStatic
     fun download(appId: Long, id: Long, outDir: String, cb: WsCallback) {
         try {
-            val client = newDefaultOkHttpClient()
+            val client = client()
             val resolver = PublishedFileResolver(client)
             val direct = DirectWorkshopDownloader(client)
             val dir = SteamDirectoryClient(client)
@@ -60,7 +77,7 @@ object Bridge {
     @JvmStatic
     fun detailsBatch(appId: Long, ids: LongArray): String {
         return try {
-            val client = newDefaultOkHttpClient()
+            val client = client()
             val form = okhttp3.FormBody.Builder().add("itemcount", ids.size.toString())
             for ((i, id) in ids.withIndex()) form.add("publishedfileids[" + i + "]", id.toString())
             val req = okhttp3.Request.Builder()
@@ -88,7 +105,7 @@ object Bridge {
     @JvmStatic
     fun search(appId: Long, query: String, page: Int, sort: String, days: Int): String {
         return try {
-            val client = newDefaultOkHttpClient()
+            val client = client()
             val q = URLEncoder.encode(query, "UTF-8")
             val s = if (sort == "textsearch" || sort.isEmpty()) "trend" else sort
             var url = "https://steamcommunity.com/workshop/browse/?appid=" + appId + "&searchtext=" + q +

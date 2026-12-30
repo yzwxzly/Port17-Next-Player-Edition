@@ -196,6 +196,20 @@ public final class LauncherActivity extends Activity
     private TextView wsNotice;
     private TextView wsOut;
     private String wsUpdateNames = "";
+    private FrameLayout uiRoot;
+    private FrameLayout wsOverlay;
+    private android.widget.ScrollView wsScroll;
+    private LinearLayout wsContent;
+    private LinearLayout wsList;
+    private LinearLayout wsDetail;
+    private TextView wsStatusPage;
+    private android.widget.EditText wsQueryBox;
+    private TextView wsMoreBtn;
+    private boolean wsInDetail;
+    private String wsSortState = "trend";
+    private int wsDaysState = 7;
+    private String wsLastQuery = "";
+    private int wsLastPage = 1;
     private boolean landCompact; // 横屏时页面整体缩紧一档（左栏导航 + 内容限宽）
     private boolean landTwoCol;  // 横屏（左栏导航）布局：后面的重新渲染也按两栏走
     private static final float LAND_SCALE = 0.85f;
@@ -309,6 +323,11 @@ public final class LauncherActivity extends Activity
     @Override
     public void onBackPressed()
     {
+        if (wsOverlay != null && wsOverlay.getVisibility() == View.VISIBLE)
+        {
+            onWorkshopBack();
+            return;
+        }
         if (tabIndex == 4)
         {
             leaveEditor();
@@ -428,6 +447,7 @@ public final class LauncherActivity extends Activity
     {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(C_BG);
+        uiRoot = root;
         boolean land = uiOrientLandscape;
         landCompact = land;
         landTwoCol = land;
@@ -921,7 +941,7 @@ public final class LauncherActivity extends Activity
             @Override
             public void onClick(View v)
             {
-                openWorkshopDialog();
+                openWorkshopPage();
             }
         }), btnSmallWeight());
         wsRow.addView(btnSmall("检查工坊更新", new View.OnClickListener()
@@ -8654,6 +8674,524 @@ public final class LauncherActivity extends Activity
             }
         }
         return first;
+    }
+
+
+    // ---- 游戏外 Steam 创意工坊：独立页面（搜索/排序/结果/详情/加载更多/代理设置/返回上一级） ----
+
+    private void openWorkshopPage()
+    {
+        applyWorkshopProxy();
+        if (wsOverlay == null)
+        {
+            if (uiRoot == null)
+            {
+                toast("界面还没准备好");
+                return;
+            }
+            wsOverlay = new FrameLayout(this);
+            wsOverlay.setBackgroundColor(C_BG);
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setPadding(dp(10), dp(8), dp(10), dp(8));
+
+            LinearLayout top = row();
+            top.setBackground(frame(C_CARD, C_LINE, 4, false));
+            top.setPadding(dp(8), dp(6), dp(8), dp(6));
+            top.addView(btnSmall("‹ 返回", new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    onWorkshopBack();
+                }
+            }));
+            TextView wtitle = tv("Steam 创意工坊", 16, C_TEXT, true);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            tlp.leftMargin = dp(8);
+            top.addView(wtitle, tlp);
+            top.addView(btnSmall("设置", new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    showWorkshopSettings();
+                }
+            }));
+            page.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            LinearLayout srow = row();
+            srow.setPadding(0, dp(6), 0, 0);
+            wsQueryBox = new EditText(this);
+            wsQueryBox.setHint("搜索工坊模组…");
+            wsQueryBox.setSingleLine(true);
+            wsQueryBox.setTextSize(13);
+            wsQueryBox.setTextColor(C_TEXT);
+            wsQueryBox.setHintTextColor(0xFF6A7480);
+            wsQueryBox.setBackground(frame(C_CARD2, C_LINE, 4, false));
+            wsQueryBox.setPadding(dp(10), 0, dp(10), 0);
+            srow.addView(wsQueryBox, new LinearLayout.LayoutParams(0, dp(40), 1f));
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
+            slp.leftMargin = dp(6);
+            srow.addView(btnPrimary("搜索", new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    String kw = wsQueryBox.getText().toString().trim();
+                    if (kw.length() == 0)
+                    {
+                        toast("先输入关键词");
+                        return;
+                    }
+                    workshopSearch(kw, 1, false);
+                }
+            }), slp);
+            page.addView(srow);
+
+            final String[] sortCodes = { "trend", "mostrecent", "lastupdated", "totaluniquesubscribers" };
+            final String[] sortNames = { "热门", "最新发布", "最近更新", "订阅最多" };
+            LinearLayout sortRow = row();
+            final TextView[] sortChips = new TextView[sortNames.length];
+            for (int si = 0; si < sortNames.length; si++)
+            {
+                final String sc = sortCodes[si];
+                sortChips[si] = chip(sortNames[si], new View.OnClickListener()
+                {
+                    @Override
+                    public void onClick(View v)
+                    {
+                        wsSortState = sc;
+                        for (int k = 0; k < sortChips.length; k++)
+                        {
+                            styleChip(sortChips[k], sortCodes[k].equals(sc));
+                        }
+                        if (wsLastQuery.length() > 0)
+                        {
+                            workshopSearch(wsLastQuery, 1, false);
+                        }
+                    }
+                });
+                styleChip(sortChips[si], sortCodes[si].equals(wsSortState));
+                sortRow.addView(sortChips[si]);
+            }
+            android.widget.HorizontalScrollView hsSort = new android.widget.HorizontalScrollView(this);
+            hsSort.setHorizontalScrollBarEnabled(false);
+            hsSort.addView(sortRow);
+            page.addView(hsSort, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            final int[] daysCodes = { 7, 30, 90, 180, 365, 0 };
+            final String[] daysNames = { "本周", "30天", "3个月", "6个月", "1年", "全部时间" };
+            LinearLayout rangeRow = row();
+            final TextView[] rangeChips = new TextView[daysNames.length];
+            for (int di = 0; di < daysNames.length; di++)
+            {
+                final int dc = daysCodes[di];
+                rangeChips[di] = chip(daysNames[di], new View.OnClickListener()
+                {
+                    @Override
+                    public void onClick(View v)
+                    {
+                        wsDaysState = dc;
+                        for (int k = 0; k < rangeChips.length; k++)
+                        {
+                            styleChip(rangeChips[k], daysCodes[k] == dc);
+                        }
+                        if (wsLastQuery.length() > 0)
+                        {
+                            workshopSearch(wsLastQuery, 1, false);
+                        }
+                    }
+                });
+                styleChip(rangeChips[di], daysCodes[di] == wsDaysState);
+                rangeRow.addView(rangeChips[di]);
+            }
+            android.widget.HorizontalScrollView hsRange = new android.widget.HorizontalScrollView(this);
+            hsRange.setHorizontalScrollBarEnabled(false);
+            hsRange.addView(rangeRow);
+            page.addView(hsRange, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            wsStatusPage = tv("输入关键词搜索 RimWorld 工坊模组；点一条看详情，详情里可下载/更新。", 11, C_MUTED, false);
+            wsStatusPage.setPadding(0, dp(6), 0, dp(2));
+            page.addView(wsStatusPage);
+
+            wsScroll = new android.widget.ScrollView(this);
+            wsContent = new LinearLayout(this);
+            wsContent.setOrientation(LinearLayout.VERTICAL);
+            wsScroll.addView(wsContent, new android.widget.ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            wsList = new LinearLayout(this);
+            wsList.setOrientation(LinearLayout.VERTICAL);
+            wsDetail = new LinearLayout(this);
+            wsDetail.setOrientation(LinearLayout.VERTICAL);
+            wsDetail.setVisibility(View.GONE);
+            wsContent.addView(wsList);
+            wsContent.addView(wsDetail);
+            page.addView(wsScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+            wsOverlay.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            uiRoot.addView(wsOverlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        wsOverlay.setVisibility(View.VISIBLE);
+        wsShowList();
+    }
+
+    private void onWorkshopBack()
+    {
+        if (wsOverlay == null)
+        {
+            return;
+        }
+        if (wsInDetail)
+        {
+            wsShowList();
+            return;
+        }
+        wsOverlay.setVisibility(View.GONE);
+    }
+
+    private void wsShowList()
+    {
+        wsInDetail = false;
+        if (wsList != null)
+        {
+            wsList.setVisibility(View.VISIBLE);
+        }
+        if (wsDetail != null)
+        {
+            wsDetail.setVisibility(View.GONE);
+        }
+        if (wsScroll != null)
+        {
+            wsScroll.scrollTo(0, 0);
+        }
+    }
+
+    private void wsShowDetails(final String id)
+    {
+        if (wsDetail == null || wsStatusPage == null)
+        {
+            return;
+        }
+        wsInDetail = true;
+        wsList.setVisibility(View.GONE);
+        wsDetail.setVisibility(View.VISIBLE);
+        wsDetail.removeAllViews();
+        wsScroll.scrollTo(0, 0);
+        wsStatusPage.setText("读取详情…");
+        new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                final String r = port17.workshop.Bridge.details(294100L, Long.parseLong(id));
+                runOnUiThread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        if (r == null || r.startsWith("ERR:"))
+                        {
+                            wsStatusPage.setText("读取失败：" + (r == null ? "无响应" : r.substring(4)));
+                            return;
+                        }
+                        wsStatusPage.setText("模组 #" + id);
+                        String title = jsonString(r, "title");
+                        long size = jsonLong(r, "file_size");
+                        long updated = jsonLong(r, "time_updated");
+                        long cached = jsonLong(r, "hcontent_file");
+                        String upd = updated > 0 ? new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date(updated * 1000L)) : "未知";
+                        wsDetail.addView(tv(title == null ? ("工坊 " + id) : title, 18, C_TEXT, true));
+                        wsDetail.addView(tv("#" + id, 11, C_MUTED, false));
+                        StringBuilder sb = new StringBuilder();
+                        sb.append("大小 ").append(wsSizeText(size)).append(" · 更新 ").append(upd);
+                        sb.append(" · ").append(cached > 0 ? "UGC 清单" : "file_url");
+                        long subs = jsonLong(r, "subscriptions");
+                        long views = jsonLong(r, "views");
+                        long fav = jsonLong(r, "favorited");
+                        if (subs >= 0 || views >= 0 || fav >= 0)
+                        {
+                            sb.append("\n订阅 ").append(subs < 0 ? "-" : String.valueOf(subs))
+                                .append(" · 浏览 ").append(views < 0 ? "-" : String.valueOf(views))
+                                .append(" · 收藏 ").append(fav < 0 ? "-" : String.valueOf(fav));
+                        }
+                        TextView info = tv(sb.toString(), 12, C_GOLD, false);
+                        info.setPadding(0, dp(6), 0, dp(6));
+                        wsDetail.addView(info);
+                        String sdesc = jsonString(r, "short_description");
+                        if (sdesc != null && sdesc.length() > 0)
+                        {
+                            String sd = wsUnescape(sdesc);
+                            if (sd.length() > 600)
+                            {
+                                sd = sd.substring(0, 600) + "…";
+                            }
+                            TextView desc = tv(sd, 12, C_TEXT, false);
+                            desc.setPadding(0, dp(4), 0, dp(8));
+                            wsDetail.addView(desc);
+                        }
+                        wsDetail.addView(btnPrimary("下载并安装 / 更新 #" + id, new View.OnClickListener()
+                        {
+                            @Override
+                            public void onClick(View v)
+                            {
+                                startWorkshopDownload(id, wsStatusPage);
+                            }
+                        }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
+                        TextView web = btnBox("在浏览器打开工坊页面", new View.OnClickListener()
+                        {
+                            @Override
+                            public void onClick(View v)
+                            {
+                                try
+                                {
+                                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://steamcommunity.com/sharedfiles/filedetails/?id=" + id)));
+                                }
+                                catch (Throwable e)
+                                {
+                                    toast("打不开浏览器：" + e.getMessage());
+                                }
+                            }
+                        });
+                        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+                        wlp.topMargin = dp(6);
+                        wsDetail.addView(web, wlp);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void workshopSearch(final String kw, final int pageNo, final boolean append)
+    {
+        if (wsList == null || wsStatusPage == null)
+        {
+            return;
+        }
+        wsLastQuery = kw;
+        wsLastPage = pageNo;
+        wsStatusPage.setText(pageNo > 1 ? ("加载第 " + pageNo + " 页…") : "搜索中…");
+        if (!append)
+        {
+            wsList.removeAllViews();
+            wsShowList();
+        }
+        else if (wsMoreBtn != null && wsMoreBtn.getParent() == wsList)
+        {
+            wsList.removeView(wsMoreBtn);
+        }
+        new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                final String r = port17.workshop.Bridge.search(294100L, kw, pageNo, wsSortState, wsDaysState);
+                java.util.List<String> idList = new ArrayList<String>();
+                if (r != null && !r.startsWith("ERR:"))
+                {
+                    for (String line : r.split("\n"))
+                    {
+                        String s = line.trim();
+                        if (s.length() == 0)
+                        {
+                            continue;
+                        }
+                        String[] parts = s.split("\t", 2);
+                        if (parts.length > 0 && parts[0].length() > 0)
+                        {
+                            idList.add(parts[0]);
+                        }
+                    }
+                }
+                String dr = "";
+                if (!idList.isEmpty())
+                {
+                    long[] ids2 = new long[idList.size()];
+                    for (int i = 0; i < idList.size(); i++)
+                    {
+                        try
+                        {
+                            ids2[i] = Long.parseLong(idList.get(i));
+                        }
+                        catch (Exception e)
+                        {
+                            ids2[i] = 0L;
+                        }
+                    }
+                    dr = port17.workshop.Bridge.detailsBatch(294100L, ids2);
+                }
+                final String drFinal = dr == null ? "" : dr;
+                runOnUiThread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        if (r == null || r.startsWith("ERR:"))
+                        {
+                            wsStatusPage.setText("搜索失败：" + (r == null ? "无响应" : r.substring(4)));
+                            return;
+                        }
+                        java.util.Map<String, String[]> info = new java.util.HashMap<String, String[]>();
+                        for (String dl : drFinal.split("\n"))
+                        {
+                            String ds = dl.trim();
+                            if (ds.length() == 0)
+                            {
+                                continue;
+                            }
+                            String[] dp2 = ds.split("\t", -1);
+                            if (dp2.length >= 4)
+                            {
+                                info.put(dp2[0], new String[] { dp2[2], dp2[3] });
+                            }
+                        }
+                        int n = 0;
+                        for (String line : r.split("\n"))
+                        {
+                            String s = line.trim();
+                            if (s.length() == 0)
+                            {
+                                continue;
+                            }
+                            String[] parts = s.split("\t", 2);
+                            final String id = parts[0];
+                            String title = parts.length > 1 ? parts[1] : id;
+                            String extra = "";
+                            String[] inf = info.get(id);
+                            if (inf != null)
+                            {
+                                String dts = "";
+                                try
+                                {
+                                    long tu2 = Long.parseLong(inf[0]);
+                                    if (tu2 > 0)
+                                    {
+                                        dts = " · 更新 " + new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date(tu2 * 1000L));
+                                    }
+                                }
+                                catch (Exception ignored2)
+                                {
+                                }
+                                try
+                                {
+                                    extra = "\n" + wsSizeText(Long.parseLong(inf[1])) + dts;
+                                }
+                                catch (Exception ignored3)
+                                {
+                                    extra = "\n" + dts;
+                                }
+                            }
+                            TextView b = tv(title + "  #" + id + extra, 13, C_TEXT, false);
+                            b.setPadding(dp(8), dp(8), dp(8), dp(8));
+                            b.setBackground(option(false));
+                            b.setOnClickListener(new View.OnClickListener()
+                            {
+                                @Override
+                                public void onClick(View v)
+                                {
+                                    wsShowDetails(id);
+                                }
+                            });
+                            wsList.addView(b);
+                            n++;
+                        }
+                        if (n > 0)
+                        {
+                            wsMoreBtn = btnBox("加载更多（第 " + (pageNo + 1) + " 页）", new View.OnClickListener()
+                            {
+                                @Override
+                                public void onClick(View v)
+                                {
+                                    workshopSearch(kw, pageNo + 1, true);
+                                }
+                            });
+                            wsList.addView(wsMoreBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+                        }
+                        wsStatusPage.setText(n > 0 ? (append ? ("已加载第 " + pageNo + " 页：" + n + " 条") : ("找到 " + n + " 条，点一条看详情")) : "没有搜索到结果");
+                    }
+                });
+            }
+        }).start();
+    }
+
+    // ---- 工坊设置：HTTP 代理（本地加速器） ----
+    private void applyWorkshopProxy()
+    {
+        SharedPreferences sp = getSharedPreferences("launcher", MODE_PRIVATE);
+        String h = sp.getString("wsProxyHost", "");
+        int p = sp.getInt("wsProxyPort", 0);
+        if (h != null && h.length() > 0 && p > 0)
+        {
+            port17.workshop.Bridge.setProxy(h, p);
+        }
+        else
+        {
+            port17.workshop.Bridge.setProxy("", 0);
+        }
+    }
+
+    private void showWorkshopSettings()
+    {
+        SharedPreferences sp = getSharedPreferences("launcher", MODE_PRIVATE);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(10), dp(14), dp(4));
+        box.addView(tv("HTTP 代理（本地加速器/代理的 HTTP 端口；全局 VPN 模式不用填）", 12, C_GOLD, true));
+        final EditText host = new EditText(this);
+        host.setHint("代理主机，如 127.0.0.1（留空 = 不用）");
+        host.setSingleLine(true);
+        host.setTextSize(13);
+        host.setTextColor(C_TEXT);
+        host.setHintTextColor(0xFF6A7480);
+        host.setBackground(frame(C_CARD2, C_LINE, 4, false));
+        host.setPadding(dp(10), 0, dp(10), 0);
+        host.setText(sp.getString("wsProxyHost", ""));
+        box.addView(host, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+        final EditText port = new EditText(this);
+        port.setHint("端口，如 7890");
+        port.setSingleLine(true);
+        port.setTextSize(13);
+        port.setTextColor(C_TEXT);
+        port.setHintTextColor(0xFF6A7480);
+        port.setBackground(frame(C_CARD2, C_LINE, 4, false));
+        port.setPadding(dp(10), 0, dp(10), 0);
+        port.setText(String.valueOf(sp.getInt("wsProxyPort", 7890)));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        plp.topMargin = dp(6);
+        box.addView(port, plp);
+        box.addView(tv("说明：我们的工坊搜索/下载走 HTTPS（api.steampowered.com、steamcommunity.com、Steam CM），如果加速器是本地 HTTP 代理模式就填这里；系统级 VPN 模式则不需要。", 11, C_MUTED, false));
+        new AlertDialog.Builder(this)
+            .setTitle("创意工坊设置")
+            .setView(box)
+            .setNegativeButton("不用代理", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    sp.edit().putString("wsProxyHost", "").putInt("wsProxyPort", 0).apply();
+                    applyWorkshopProxy();
+                    toast("已清除代理");
+                }
+            })
+            .setPositiveButton("保存", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    int pv = 0;
+                    try
+                    {
+                        pv = Integer.parseInt(port.getText().toString().trim());
+                    }
+                    catch (Exception e)
+                    {
+                        pv = 0;
+                    }
+                    sp.edit().putString("wsProxyHost", host.getText().toString().trim()).putInt("wsProxyPort", pv).apply();
+                    applyWorkshopProxy();
+                    toast(pv > 0 && host.getText().toString().trim().length() > 0 ? "已保存代理设置" : "已清除代理");
+                }
+            })
+            .setNeutralButton("取消", null)
+            .show();
     }
 
     private void openWorkshopDialog()
