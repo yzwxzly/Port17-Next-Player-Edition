@@ -195,6 +195,7 @@ public final class LauncherActivity extends Activity
     private boolean uiReady;
     private TextView wsNotice;
     private boolean landCompact; // 横屏时页面整体缩紧一档（左栏导航 + 内容限宽）
+    private boolean landTwoCol;  // 横屏（左栏导航）布局：后面的重新渲染也按两栏走
     private static final float LAND_SCALE = 0.85f;
     private int pendingTab = -1, pendingModTab, pendingModFilter, pendingPadMode, pendingPadSel = -1;
     private boolean pendingDirty, pendingPadDirty, pendingPadLoaded;
@@ -426,6 +427,7 @@ public final class LauncherActivity extends Activity
         root.setBackgroundColor(C_BG);
         boolean land = uiOrientLandscape;
         landCompact = land;
+        landTwoCol = land;
 
         pages = new View[5];
         pages[0] = buildHome();
@@ -1498,6 +1500,23 @@ public final class LauncherActivity extends Activity
                 continue;
             }
             b.removeAllViews();
+            boolean two = landTwoCol && !toolSortMode;
+            b.setOrientation(two ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            LinearLayout tcolA = null;
+            LinearLayout tcolB = null;
+            if (two)
+            {
+                tcolA = new LinearLayout(this);
+                tcolA.setOrientation(LinearLayout.VERTICAL);
+                LinearLayout.LayoutParams tla = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                tla.rightMargin = dp(6);
+                b.addView(tcolA, tla);
+                tcolB = new LinearLayout(this);
+                tcolB.setOrientation(LinearLayout.VERTICAL);
+                LinearLayout.LayoutParams tlb = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                tlb.leftMargin = dp(6);
+                b.addView(tcolB, tlb);
+            }
             for (String k : order)
             {
                 int idx = toolKeyIndex(k);
@@ -1641,6 +1660,17 @@ public final class LauncherActivity extends Activity
                         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                         wlp.topMargin = dp(6);
                         b.addView(wrap, wlp);
+                    }
+                    else if (two)
+                    {
+                        if (tcolA.getChildCount() <= tcolB.getChildCount())
+                        {
+                            tcolA.addView(card2);
+                        }
+                        else
+                        {
+                            tcolB.addView(card2);
+                        }
                     }
                     else
                     {
@@ -4055,13 +4085,10 @@ public final class LauncherActivity extends Activity
         }
         if (line.length() == 0)
         {
-            wsNotice.setVisibility(View.GONE);
+            line = "Steam 创意工坊：打开工坊（会启动游戏）";
         }
-        else
-        {
-            wsNotice.setText(line);
-            wsNotice.setVisibility(View.VISIBLE);
-        }
+        wsNotice.setText(line);
+        wsNotice.setVisibility(View.VISIBLE);
     }
 
     private void refreshLists()
