@@ -4554,6 +4554,52 @@ public final class LauncherActivity extends Activity
         {
             body.addView(tv("作者：" + mod.author, 12, C_MUTED, false));
         }
+        // 来自 Steam 创意工坊：文件夹名就是工坊物品 id（纯数字）
+        String wsidStr = "";
+        if (mod.dir != null)
+        {
+            String fn = mod.dir.getName();
+            boolean digits = fn.length() >= 5;
+            for (int i = 0; i < fn.length() && digits; i++)
+            {
+                if (fn.charAt(i) < '0' || fn.charAt(i) > '9')
+                {
+                    digits = false;
+                }
+            }
+            if (digits)
+            {
+                wsidStr = fn;
+            }
+        }
+        if (wsidStr.length() > 0)
+        {
+            final String wsid = wsidStr;
+            LinearLayout wrow = row();
+            wrow.setPadding(0, dp(6), 0, dp(2));
+            wrow.addView(pillText("创意工坊 #" + wsid, C_CARD2, C_GOLD, C_LINE2, 12));
+            TextView wopen = pillText("打开工坊页面", C_GOLD_BG, C_TEXT, C_GOLD_HI, 12);
+            wopen.setPadding(dp(10), dp(5), dp(10), dp(5));
+            wopen.setOnClickListener(new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    try
+                    {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://steamcommunity.com/sharedfiles/filedetails/?id=" + wsid)));
+                    }
+                    catch (Throwable e)
+                    {
+                        toast("打不开浏览器：" + e.getMessage());
+                    }
+                }
+            });
+            LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            wlp.leftMargin = dp(6);
+            wrow.addView(wopen, wlp);
+            body.addView(wrow);
+        }
 
         // tags: version compatibility (1.7 green / 1.6 yellow / older red), state, DLL, missing folder
         LinearLayout tags = row();
