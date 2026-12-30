@@ -83,7 +83,7 @@ namespace PortMobile
         static bool batchInit;
         static string bufAllScale = "1.00", bufAllAlpha = "1.00";
         static string bufCursorSize, bufCursorX, bufCursorY;
-        static string bufUiScale, bufHudG, bufHudM, bufHudR;
+        static string bufUiScale, bufHudG, bufHudM, bufHudR, bufHudA;
 
         static void Row(Listing_Standard list, string label, ref float value, ref string buffer,
             float min, float max, float step)
@@ -187,7 +187,7 @@ namespace PortMobile
             float top = y;
             float h = Mathf.Max(120f, inRect.yMax - top - 4f);
             Rect outer = new Rect(inRect.x, top, inRect.width, h);
-            float vh = tab == 0 ? 360f : (tab == 1 ? 1500f : (tab == 2 ? 1800f : 360f));
+            float vh = tab == 0 ? 360f : (tab == 1 ? 1500f : (tab == 2 ? 1800f : 440f));
             Rect view = new Rect(0f, 0f, Mathf.Max(120f, inRect.width - 20f), vh);
 
             Widgets.BeginScrollView(outer, ref scroll, view);
@@ -210,6 +210,7 @@ namespace PortMobile
             if (bufHudG == null) bufHudG = HudZones.Global.ToString("F2");
             if (bufHudM == null) bufHudM = HudZones.Main.ToString("F2");
             if (bufHudR == null) bufHudR = HudZones.Res.ToString("F2");
+            if (bufHudA == null) bufHudA = HudZones.Arch.ToString("F2");
 
             float ui = UiScale.Value;
             Row(list, PadText.T("VPUiScale"), ref ui, ref bufUiScale, 0.5f, 3f, 0.05f);
@@ -235,11 +236,30 @@ namespace PortMobile
             {
                 HudZones.Set("hudRes", r2);
             }
+            float ar = HudZones.Arch;
+            Row(list, PadText.T("VPHudArch"), ref ar, ref bufHudA, 0.5f, 1.5f, 0.05f);
+            if (Mathf.Abs(ar - HudZones.Arch) > 0.0001f)
+            {
+                HudZones.Set("hudArch", ar);
+            }
             bool sync = HudZones.Sync;
             Widgets.CheckboxLabeled(CheckRect(list, PadText.T("VPHudSync"), 24f), PadText.T("VPHudSync"), ref sync);
             if (sync != HudZones.Sync)
             {
                 HudZones.SetSync(sync);
+            }
+            Rect rst = list.GetRect(30f);
+            if (Widgets.ButtonText(new Rect(rst.x, rst.y + 2f, 360f, 26f), PadText.T("VPResetDefaults")))
+            {
+                HudZones.Set("hudGlobal", 1f);
+                HudZones.Set("hudMain", 1f);
+                HudZones.Set("hudRes", 1f);
+                HudZones.Set("hudArch", 1f);
+                HudZones.SetSync(false);
+                bufHudG = null;
+                bufHudM = null;
+                bufHudR = null;
+                bufHudA = null;
             }
             list.Label(PadText.T("VPScreenNote"));
         }

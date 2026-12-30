@@ -129,6 +129,13 @@ public final class LauncherActivity extends Activity
     private TextView chipAll, chipBad, chipDll;
     private String filter = "";
     private int modTab;
+    private ListView modList2;
+    private ModAdapter modAdapter2;
+    private LinearLayout modTabsRow;
+    private TextView colActiveHead;
+    private TextView colInactiveHead;
+    private boolean landTwoLists;
+    private int dragFromTab;
     private int modFilter;
     private Mod tapMod;
     private long tapAt;
@@ -977,6 +984,7 @@ public final class LauncherActivity extends Activity
         // 已启用 / 未启用 分段
         LinearLayout tabs = row();
         tabs.setPadding(0, dp(8), 0, 0);
+        modTabsRow = tabs;
         tabActive = btnTab("已启用 (0)", true, new View.OnClickListener()
         {
             @Override
@@ -1011,6 +1019,10 @@ public final class LauncherActivity extends Activity
         tp2.leftMargin = dp(4);
         tabs.addView(tabActive, tp1);
         tabs.addView(tabInactive, tp2);
+        if (landCompact)
+        {
+            tabs.setVisibility(View.GONE);
+        }
         root.addView(tabs, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         delInactiveBtn = btnSmall("删除所有未启用模组", new View.OnClickListener()
@@ -1157,7 +1169,7 @@ public final class LauncherActivity extends Activity
         modList.setBackgroundColor(C_CARD);
         modList.setDivider(new android.graphics.drawable.ColorDrawable(C_CARD));
         modList.setDividerHeight(dp(3));
-        modAdapter = new ModAdapter();
+        modAdapter = new ModAdapter(landCompact ? 0 : -1);
         modList.setAdapter(modAdapter);
         modList.setOnDragListener(new View.OnDragListener()
         {
@@ -1169,7 +1181,41 @@ public final class LauncherActivity extends Activity
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         lp.topMargin = dp(6);
-        root.addView(modList, lp);
+        if (landCompact)
+        {
+            landTwoLists = true;
+            modList2 = new ListView(this);
+            modList2.setBackgroundColor(C_CARD);
+            modList2.setDivider(new android.graphics.drawable.ColorDrawable(C_CARD));
+            modList2.setDividerHeight(dp(3));
+            modAdapter2 = new ModAdapter(1);
+            modList2.setAdapter(modAdapter2);
+            LinearLayout cols = new LinearLayout(this);
+            cols.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout left = new LinearLayout(this);
+            left.setOrientation(LinearLayout.VERTICAL);
+            colActiveHead = tv("已启用 (0)", 13, C_GOLD, true);
+            colActiveHead.setPadding(dp(6), dp(2), dp(6), dp(4));
+            left.addView(colActiveHead);
+            left.addView(modList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            LinearLayout right = new LinearLayout(this);
+            right.setOrientation(LinearLayout.VERTICAL);
+            colInactiveHead = tv("未启用 (0)", 13, C_MUTED, true);
+            colInactiveHead.setPadding(dp(6), dp(2), dp(6), dp(4));
+            right.addView(colInactiveHead);
+            right.addView(modList2, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            llp.rightMargin = dp(4);
+            cols.addView(left, llp);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            rlp.leftMargin = dp(4);
+            cols.addView(right, rlp);
+            root.addView(cols, lp);
+        }
+        else
+        {
+            root.addView(modList, lp);
+        }
         return root;
     }
 
@@ -4207,6 +4253,11 @@ public final class LauncherActivity extends Activity
                 inactiveView.add(mod);
             }
         }
+        if (colActiveHead != null)
+        {
+            colActiveHead.setText("已启用 (" + activeView.size() + ")");
+            colInactiveHead.setText("未启用 (" + inactiveView.size() + ")");
+        }
         if (tabActive != null)
         {
             tabActive.setText("已启用 (" + activeView.size() + ")");
@@ -4237,6 +4288,10 @@ public final class LauncherActivity extends Activity
         if (modAdapter != null)
         {
             modAdapter.notifyDataSetChanged();
+        }
+        if (modAdapter2 != null)
+        {
+            modAdapter2.notifyDataSetChanged();
         }
         updateStatus();
     }
@@ -7760,6 +7815,160 @@ public final class LauncherActivity extends Activity
                 return false;
             }
         });
+    }
+
+    private void attachLandRowDrag(View rowView, final Mod mod, final int tab, final int position)
+    {
+        final float[] downY = new float[] { 0f };
+        final float[] downX = new float[] { 0f };
+        final boolean[] moving = new boolean[] { false };
+        rowView.setOnTouchListener(new View.OnTouchListener()
+        {
+            @Override
+            public boolean onTouch(View v, android.view.MotionEvent ev)
+            {
+                int action = ev.getActionMasked();
+                if (action == android.view.MotionEvent.ACTION_DOWN)
+                {
+                    downY[0] = ev.getRawY();
+                    downX[0] = ev.getRawX();
+                    moving[0] = false;
+                    if (v.getParent() != null)
+                    {
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    return true;
+                }
+                if (action == android.view.MotionEvent.ACTION_MOVE)
+                {
+                    if (!moving[0] && (Math.abs(ev.getRawY() - downY[0]) > dp(8) || Math.abs(ev.getRawX() - downX[0]) > dp(8)))
+                    {
+                        moving[0] = true;
+                        dragModId = mod.id;
+                        dragFromTab = tab;
+                    }
+                    return true;
+                }
+                if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL)
+                {
+                    if (v.getParent() != null)
+                    {
+                        v.getParent().requestDisallowInterceptTouchEvent(false);
+                    }
+                    if (moving[0])
+                    {
+                        moving[0] = false;
+                        if (action == android.view.MotionEvent.ACTION_UP)
+                        {
+                            landDrop(ev.getRawX(), ev.getRawY());
+                        }
+                        dragModId = null;
+                        refreshLists();
+                    }
+                    else if (action == android.view.MotionEvent.ACTION_UP)
+                    {
+                        tapRow(tab == 0, position);
+                    }
+                    return true;
+                }
+                return false;
+            }
+        });
+    }
+
+    private int landListAt(float rawX, float rawY, int[] outPos)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            ListView lv = i == 0 ? modList : modList2;
+            if (lv == null)
+            {
+                continue;
+            }
+            int[] loc = new int[2];
+            lv.getLocationOnScreen(loc);
+            if (rawX >= loc[0] && rawX <= loc[0] + lv.getWidth() && rawY >= loc[1] && rawY <= loc[1] + lv.getHeight())
+            {
+                if (outPos != null)
+                {
+                    outPos[0] = lv.pointToPosition((int)(rawX - loc[0]), (int)(rawY - loc[1]));
+                }
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void landDrop(float rawX, float rawY)
+    {
+        String moving = dragModId;
+        if (moving == null)
+        {
+            return;
+        }
+        int[] pos = new int[] { -1 };
+        int target = landListAt(rawX, rawY, pos);
+        if (target < 0)
+        {
+            return;
+        }
+        boolean wasActive = dragFromTab == 0;
+        if (target == 0)
+        {
+            if (wasActive)
+            {
+                if (pos[0] >= 0 && pos[0] < activeView.size())
+                {
+                    Mod tgt = activeView.get(pos[0]);
+                    if (!tgt.id.equals(moving))
+                    {
+                        int from = order.indexOf(moving);
+                        int to = order.indexOf(tgt.id);
+                        if (from >= 0 && to >= 0 && from != to)
+                        {
+                            order.remove(from);
+                            order.add(to, moving);
+                            dirty = true;
+                            precheck();
+                        }
+                    }
+                }
+            }
+            else
+            {
+                if (!order.contains(moving))
+                {
+                    int at = -1;
+                    if (pos[0] >= 0 && pos[0] < activeView.size())
+                    {
+                        at = order.indexOf(activeView.get(pos[0]).id);
+                    }
+                    if (at < 0)
+                    {
+                        order.add(moving);
+                    }
+                    else
+                    {
+                        order.add(at, moving);
+                    }
+                    dirty = true;
+                    precheck();
+                    toast("已启用 " + (byId(moving) != null ? byId(moving).name : moving));
+                }
+            }
+        }
+        else
+        {
+            if (wasActive)
+            {
+                if (order.remove(moving))
+                {
+                    dirty = true;
+                    precheck();
+                    toast("已停用 " + (byId(moving) != null ? byId(moving).name : moving));
+                }
+            }
+        }
     }
 
     private void dragHover(float rawX, float rawY)
@@ -14986,16 +15195,28 @@ public final class LauncherActivity extends Activity
 
     private final class ModAdapter extends BaseAdapter
     {
+        private final int which;
+
+        ModAdapter(int w)
+        {
+            which = w;
+        }
+
+        int tabIndex()
+        {
+            return which < 0 ? modTab : which;
+        }
+
         @Override
         public int getCount()
         {
-            return (modTab == 0 ? activeView : inactiveView).size();
+            return (tabIndex() == 0 ? activeView : inactiveView).size();
         }
 
         @Override
         public Object getItem(int position)
         {
-            return (modTab == 0 ? activeView : inactiveView).get(position);
+            return (tabIndex() == 0 ? activeView : inactiveView).get(position);
         }
 
         @Override
@@ -15007,7 +15228,7 @@ public final class LauncherActivity extends Activity
         @Override
         public View getView(final int position, View reuse, ViewGroup parent)
         {
-            final boolean active = modTab == 0;
+            final boolean active = tabIndex() == 0;
             final Mod mod = (Mod)getItem(position);
             final boolean picked = mod.id.equals(pickModId);
             final boolean checked = sel.contains(mod.id);
@@ -15527,9 +15748,16 @@ public final class LauncherActivity extends Activity
                 });
                 row.addView(add, new LinearLayout.LayoutParams(dp(36), dp(36)));
             }
-            if (dragMode && active && !selMode)
+            if (dragMode && !selMode && (active || landTwoLists))
             {
-                attachRowDrag(row, mod, position);
+                if (landTwoLists)
+                {
+                    attachLandRowDrag(row, mod, active ? 0 : 1, position);
+                }
+                else
+                {
+                    attachRowDrag(row, mod, position);
+                }
             }
             else
             {
