@@ -8592,6 +8592,69 @@ public final class LauncherActivity extends Activity
     // 用 Apricityx/WorkshopAndroidDownloader 的 steam-protocol + workshop-core（Kotlin，已编进这个 dex），
     // 经 port17.workshop.Bridge 调用。下载到 game/.wsdl/<id>，完成后移动到 game/Mods/<id>（游戏启动时自动处理程序集）。
 
+    // 工坊 id：About/PublishedFileId.txt（工坊下载的 mod 自带），没有则看文件夹名是不是纯数字
+    private String workshopIdOfFolder(File dir)
+    {
+        try
+        {
+            File f = new File(dir, "About/PublishedFileId.txt");
+            if (f.isFile())
+            {
+                String s = read(f).trim();
+                int nl = s.indexOf('\n');
+                if (nl > 0)
+                {
+                    s = s.substring(0, nl).trim();
+                }
+                if (s.length() >= 5 && s.matches("[0-9]+"))
+                {
+                    return s;
+                }
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
+        try
+        {
+            String fn = dir.getName();
+            if (fn.length() >= 5 && fn.matches("[0-9]+"))
+            {
+                return fn;
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
+        return null;
+    }
+
+    // 同一个工坊 id 的已装模组文件夹（优先文件夹名等于 id 的；否则第一个）
+    private File workshopFolderFor(String id)
+    {
+        File first = null;
+        for (Mod m : mods)
+        {
+            if (m.dir == null || !m.present)
+            {
+                continue;
+            }
+            String wid = workshopIdOfFolder(m.dir);
+            if (wid != null && wid.equals(id))
+            {
+                if (m.dir.getName().equals(id))
+                {
+                    return m.dir;
+                }
+                if (first == null)
+                {
+                    first = m.dir;
+                }
+            }
+        }
+        return first;
+    }
+
     private void openWorkshopDialog()
     {
         final LinearLayout box = new LinearLayout(this);
@@ -8895,8 +8958,13 @@ public final class LauncherActivity extends Activity
                                     status.setText("下载失败：" + message);
                                     return;
                                 }
-                                installWorkshopFolder(out, new File(game, "Mods/" + id));
-                                status.setText("已安装到 Mods/" + id + "（" + message + "）。回到模组页刷新，启用后保存并打开游戏；首次启用时游戏会自动处理程序集。");
+                                File target = workshopFolderFor(id);
+                                if (target == null)
+                                {
+                                    target = new File(game, "Mods/" + id);
+                                }
+                                installWorkshopFolder(out, target);
+                                status.setText("已安装到 " + target.getParentFile().getName() + "/" + target.getName() + "（" + message + "）。回到模组页刷新，启用后保存并打开游戏；首次启用时游戏会自动处理程序集。");
                                 loadAsync();
                             }
                         });
@@ -9034,24 +9102,25 @@ public final class LauncherActivity extends Activity
     private void checkWorkshopUpdates()
     {
         final List<String> ids = new ArrayList<String>();
+        final java.util.Map<String, File> folders = new java.util.HashMap<String, File>();
         for (Mod m : mods)
         {
             if (m.dir == null || !m.present)
             {
                 continue;
             }
-            String fn = m.dir.getName();
-            boolean digits = fn.length() >= 5;
-            for (int i = 0; i < fn.length() && digits; i++)
+            String wid = workshopIdOfFolder(m.dir);
+            if (wid == null)
             {
-                if (fn.charAt(i) < '0' || fn.charAt(i) > '9')
-                {
-                    digits = false;
-                }
+                continue;
             }
-            if (digits)
+            if (!folders.containsKey(wid) || m.dir.getName().equals(wid))
             {
-                ids.add(fn);
+                folders.put(wid, m.dir);
+            }
+            if (!ids.contains(wid))
+            {
+                ids.add(wid);
             }
         }
         if (ids.isEmpty())
@@ -9106,7 +9175,8 @@ public final class LauncherActivity extends Activity
                             checked++;
                             if (!oldTu.equals(tu))
                             {
-                                ups.add(new String[] { id, title, tu });
+                                File target = folders.get(id);
+                                ups.add(new String[] { id, title, tu, target == null ? ("Mods/" + id) : target.getAbsolutePath() });
                             }
                         }
                         if (ups.isEmpty())
@@ -9162,6 +9232,7 @@ public final class LauncherActivity extends Activity
                     final String id = ups.get(k)[0];
                     final String title = ups.get(k)[1];
                     final String tu = ups.get(k)[2];
+                    final String targetPath = ups.get(k).length > 3 ? ups.get(k)[3] : ("Mods/" + id);
                     final File out = new File(game, ".wsdl/" + id);
                     wsDeleteTree(out);
                     out.mkdirs();
@@ -9205,7 +9276,12 @@ public final class LauncherActivity extends Activity
                             okFlag[0] = ok;
                             if (ok)
                             {
-                                installWorkshopFolder(out, new File(game, "Mods/" + id));
+                                File tgt = new File(targetPath);
+                                if (!tgt.isAbsolute())
+                                {
+                                    tgt = new File(game, targetPath);
+                                }
+                                installWorkshopFolder(out, tgt);
                                 write(new File(game, ".wsinfo/" + id + ".txt"), tu);
                             }
                             else
