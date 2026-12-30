@@ -19,7 +19,7 @@ namespace PortMobile
 	/// </summary>
 	internal static class HudZones
 	{
-		private static float global = 1f, main = 1f, res = 1f;
+		private static float global = 1f, main = 1f, res = 1f, arch = 1f;
 		private static bool sync;
 		private static readonly List<Matrix4x4> stack = new List<Matrix4x4>();
 
@@ -33,8 +33,9 @@ namespace PortMobile
 				TryPatch(harmony, typeof(AlertsReadout), "AlertsReadoutOnGUI", nameof(BeforeAlerts), nameof(AfterGlobal));
 				TryPatch(harmony, typeof(ResourceReadout), "ResourceReadoutOnGUI", nameof(BeforeRes), nameof(AfterGlobal));
 				TryPatch(harmony, typeof(MainButtonsRoot), "DoButtons", nameof(BeforeMain), nameof(AfterGlobal));
+				TryPatch(harmony, typeof(MainTabWindow_Architect), "DoWindowContents", nameof(BeforeArch), nameof(AfterGlobal));
 				Console.WriteLine("[mobile] hud zones: bottom-right " + global.ToString("F2") + ", main bar " + main.ToString("F2")
-					+ ", resources " + res.ToString("F2") + (sync ? " (alerts follow)" : ""));
+					+ ", resources " + res.ToString("F2") + ", architect " + arch.ToString("F2") + (sync ? " (alerts follow)" : ""));
 			}
 			catch (Exception e)
 			{
@@ -45,6 +46,7 @@ namespace PortMobile
 		public static float Global { get { return global; } }
 		public static float Main { get { return main; } }
 		public static float Res { get { return res; } }
+		public static float Arch { get { return arch; } }
 		public static bool Sync { get { return sync; } }
 
 		/// <summary>Changes one zone now (0.5 - 1.5, shown at once) and saves it to portui.txt.</summary>
@@ -62,6 +64,10 @@ namespace PortMobile
 			else if (key == "hudRes")
 			{
 				res = value;
+			}
+			else if (key == "hudArch")
+			{
+				arch = value;
 			}
 			Save();
 		}
@@ -86,7 +92,7 @@ namespace PortMobile
 					{
 						continue;
 					}
-					if (s.StartsWith("hudGlobal=") || s.StartsWith("hudMain=") || s.StartsWith("hudRes=") || s.StartsWith("hudSync="))
+					if (s.StartsWith("hudGlobal=") || s.StartsWith("hudMain=") || s.StartsWith("hudRes=") || s.StartsWith("hudArch=") || s.StartsWith("hudSync="))
 					{
 						continue;
 					}
@@ -95,6 +101,7 @@ namespace PortMobile
 				lines.Add("hudGlobal=" + global.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
 				lines.Add("hudMain=" + main.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
 				lines.Add("hudRes=" + res.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+				lines.Add("hudArch=" + arch.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
 				lines.Add("hudSync=" + (sync ? "1" : "0"));
 				File.WriteAllText(path, string.Join("\n", lines) + "\n");
 			}
@@ -138,6 +145,10 @@ namespace PortMobile
 					else if (k == "hudRes")
 					{
 						res = Mathf.Clamp(f, 0.5f, 1.5f);
+					}
+					else if (k == "hudArch")
+					{
+						arch = Mathf.Clamp(f, 0.5f, 1.5f);
 					}
 					else if (k == "hudSync")
 					{
@@ -213,6 +224,11 @@ namespace PortMobile
 		public static void BeforeMain()
 		{
 			Push(main, UI.screenWidth * 0.5f, UI.screenHeight);
+		}
+
+		public static void BeforeArch()
+		{
+			Push(arch, 0f, UI.screenHeight);
 		}
 
 		public static void AfterGlobal()

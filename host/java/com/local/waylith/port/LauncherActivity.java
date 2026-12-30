@@ -2361,7 +2361,7 @@ public final class LauncherActivity extends Activity
     {
         LinearLayout hudCard = card();
         hudCard.addView(tv("HUD 分区缩放", 13, C_GOLD, true));
-        hudCard.addView(tv("分别缩放右下角角标 / 底部主菜单栏 / 左上资源列表（50%–150%），写 game/portui.txt，重启游戏生效（预览实时显示）", 11, C_MUTED, false));
+        hudCard.addView(tv("分别缩放右下角角标 / 底部主菜单栏 / 左上资源列表 / 建筑菜单（50%–150%），写 game/portui.txt，重启游戏生效（预览实时显示）", 11, C_MUTED, false));
         hudPreview = new HudPreviewView(this);
         LinearLayout.LayoutParams hpp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hpp.topMargin = dp(6);
@@ -2374,7 +2374,7 @@ public final class LauncherActivity extends Activity
             @Override
             public void onClick(View v)
             {
-                setHudAll(1.15f, 1.20f, 0.90f, true);
+                setHudAll(1.15f, 1.20f, 0.90f, 1.15f, true);
             }
         }), btnSmallWeight());
         hpres.addView(chip("适中舒适", new View.OnClickListener()
@@ -2382,7 +2382,7 @@ public final class LauncherActivity extends Activity
             @Override
             public void onClick(View v)
             {
-                setHudAll(1.05f, 1.10f, 0.95f, true);
+                setHudAll(1.05f, 1.10f, 0.95f, 1.05f, true);
             }
         }), btnSmallWeight());
         hpres.addView(chip("原版 100%", new View.OnClickListener()
@@ -2390,16 +2390,47 @@ public final class LauncherActivity extends Activity
             @Override
             public void onClick(View v)
             {
-                setHudAll(1f, 1f, 1f, true);
+                setHudAll(1f, 1f, 1f, 1f, true);
             }
         }), btnSmallWeight());
-        hudCard.addView(hpres);
-        hudBars = new SeekBar[3];
-        hudVals = new TextView[3];
-        hudNums = new EditText[3];
-        final String[] hudKeys = { "hudGlobal", "hudMain", "hudRes" };
-        String[] hudNames = { "右下角角标", "底部主菜单栏", "左上资源列表" };
-        for (int i = 0; i < 3; i++)
+        if (hpres.getParent() == null)
+        {
+            hudCard.addView(hpres);
+        }
+        LinearLayout upres = row();
+        upres.setPadding(0, dp(2), 0, 0);
+        final float[] hudUiScales = { 1.25f, 1.40f, 1.60f, 1.85f, 2.00f };
+        for (int ui = 0; ui < hudUiScales.length; ui++)
+        {
+            final float uv = hudUiScales[ui];
+            upres.addView(chip(padFmt(uv) + "x", new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    setUiScale(uv);
+                }
+            }), btnSmallWeight());
+        }
+        hudCard.addView(upres);
+        LinearLayout hpres2 = row();
+        hpres2.setPadding(0, dp(4), dp(4), 0);
+        hpres2.addView(chip("恢复默认", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                setHudAll(1f, 1f, 1f, 1f, false);
+                toast("HUD 已恢复默认（重启游戏生效）");
+            }
+        }), btnSmallWeight());
+        hudCard.addView(hpres2);
+        hudBars = new SeekBar[4];
+        hudVals = new TextView[4];
+        hudNums = new EditText[4];
+        final String[] hudKeys = { "hudGlobal", "hudMain", "hudRes", "hudArch" };
+        String[] hudNames = { "右下角角标", "底部主菜单栏", "左上资源列表", "建筑菜单" };
+        for (int i = 0; i < 4; i++)
         {
             final String key = hudKeys[i];
             final int idx = i;
@@ -14200,15 +14231,16 @@ public final class LauncherActivity extends Activity
         }
     }
 
-    private void setHudAll(float g, float m, float rr, boolean sy)
+    private void setHudAll(float g, float m, float rr, float arch, boolean sy)
     {
         setPortUiValue("hudGlobal", padFmt(g));
         setPortUiValue("hudMain", padFmt(m));
         setPortUiValue("hudRes", padFmt(rr));
+        setPortUiValue("hudArch", padFmt(arch));
         setPortUiValue("hudSync", sy ? "1" : "0");
         uiSettingUp = true;
-        float[] vs = { g, m, rr };
-        for (int i = 0; i < 3; i++)
+        float[] vs = { g, m, rr, arch };
+        for (int i = 0; i < 4; i++)
         {
             int pct = Math.round(vs[i] * 100f);
             if (hudBars != null && i < hudBars.length && hudBars[i] != null)
