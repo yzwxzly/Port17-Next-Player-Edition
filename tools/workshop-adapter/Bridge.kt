@@ -75,6 +75,16 @@ object Bridge {
     }
 
     @JvmStatic
+    fun fetchImage(url: String): ByteArray? {
+        return try {
+            val req = okhttp3.Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
+            client().newCall(req).execute().use { it.body?.bytes() }
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
+    @JvmStatic
     fun detailsBatch(appId: Long, ids: LongArray): String {
         return try {
             val client = client()
@@ -94,7 +104,8 @@ object Bridge {
                 val tu = o["time_updated"]?.jsonPrimitive?.longOrNull ?: 0L
                 val sz = o["file_size"]?.jsonPrimitive?.longOrNull ?: 0L
                 val hc = o["hcontent_file"]?.jsonPrimitive?.longOrNull ?: 0L
-                out.append(id).append('\t').append(title).append('\t').append(tu).append('\t').append(sz).append('\t').append(hc).append('\n')
+                val pv = (o["preview_url"]?.jsonPrimitive?.contentOrNull ?: "").replace('\t', ' ')
+                out.append(id).append('\t').append(title).append('\t').append(tu).append('\t').append(sz).append('\t').append(hc).append('\t').append(pv).append('\n')
             }
             out.toString()
         } catch (e: Throwable) {
@@ -106,9 +117,9 @@ object Bridge {
     fun search(appId: Long, query: String, page: Int, sort: String, days: Int): String {
         return try {
             val client = client()
-            val q = URLEncoder.encode(query, "UTF-8")
             val s = if (sort == "textsearch" || sort.isEmpty()) "trend" else sort
-            var url = "https://steamcommunity.com/workshop/browse/?appid=" + appId + "&searchtext=" + q +
+            var url = "https://steamcommunity.com/workshop/browse/?appid=" + appId +
+                (if (query.isEmpty()) "" else "&searchtext=" + URLEncoder.encode(query, "UTF-8")) +
                 "&childpublishedfileid=0&browsesort=" + s + "&section=readytouseitems&actualsort=" + s + "&p=" + page
             if (days > 0) url += "&days=" + days
             val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()

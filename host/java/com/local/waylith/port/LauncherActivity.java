@@ -210,6 +210,9 @@ public final class LauncherActivity extends Activity
     private int wsDaysState = 7;
     private String wsLastQuery = "";
     private int wsLastPage = 1;
+    private TextView wsQueueView;
+    private final List<String[]> wsQueue = new ArrayList<String[]>();
+    private boolean wsQueueRunning;
     private boolean landCompact; // 横屏时页面整体缩紧一档（左栏导航 + 内容限宽）
     private boolean landTwoCol;  // 横屏（左栏导航）布局：后面的重新渲染也按两栏走
     private static final float LAND_SCALE = 0.85f;
@@ -8720,6 +8723,20 @@ public final class LauncherActivity extends Activity
             }));
             page.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+            wsQueueView = tv("", 11, C_GOLD, false);
+            wsQueueView.setPadding(dp(8), dp(6), dp(8), dp(6));
+            wsQueueView.setBackground(frame(C_CARD2, C_GOLD_LO, 4, false));
+            wsQueueView.setVisibility(View.GONE);
+            wsQueueView.setOnClickListener(new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    wsQueueClearDone();
+                }
+            });
+            page.addView(wsQueueView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
             LinearLayout srow = row();
             srow.setPadding(0, dp(6), 0, 0);
             wsQueryBox = new EditText(this);
@@ -8739,11 +8756,6 @@ public final class LauncherActivity extends Activity
                 public void onClick(View v)
                 {
                     String kw = wsQueryBox.getText().toString().trim();
-                    if (kw.length() == 0)
-                    {
-                        toast("先输入关键词");
-                        return;
-                    }
                     workshopSearch(kw, 1, false);
                 }
             }), slp);
@@ -8766,10 +8778,7 @@ public final class LauncherActivity extends Activity
                         {
                             styleChip(sortChips[k], sortCodes[k].equals(sc));
                         }
-                        if (wsLastQuery.length() > 0)
-                        {
-                            workshopSearch(wsLastQuery, 1, false);
-                        }
+                        workshopSearch(wsLastQuery, 1, false);
                     }
                 });
                 styleChip(sortChips[si], sortCodes[si].equals(wsSortState));
@@ -8796,10 +8805,7 @@ public final class LauncherActivity extends Activity
                         {
                             styleChip(rangeChips[k], daysCodes[k] == dc);
                         }
-                        if (wsLastQuery.length() > 0)
-                        {
-                            workshopSearch(wsLastQuery, 1, false);
-                        }
+                        workshopSearch(wsLastQuery, 1, false);
                     }
                 });
                 styleChip(rangeChips[di], daysCodes[di] == wsDaysState);
@@ -8832,6 +8838,10 @@ public final class LauncherActivity extends Activity
         }
         wsOverlay.setVisibility(View.VISIBLE);
         wsShowList();
+        if (wsList != null && wsList.getChildCount() == 0)
+        {
+            workshopSearch("", 1, false);
+        }
     }
 
     private void onWorkshopBack()
@@ -8877,6 +8887,10 @@ public final class LauncherActivity extends Activity
         wsDetail.removeAllViews();
         wsScroll.scrollTo(0, 0);
         wsStatusPage.setText("读取详情…");
+        final android.app.ProgressDialog dpd = new android.app.ProgressDialog(this);
+        dpd.setMessage("正在加载…");
+        dpd.setCancelable(true);
+        dpd.show();
         new Thread(new Runnable()
         {
             @Override
@@ -8888,6 +8902,13 @@ public final class LauncherActivity extends Activity
                     @Override
                     public void run()
                     {
+                        try
+                        {
+                            dpd.dismiss();
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
                         if (r == null || r.startsWith("ERR:"))
                         {
                             wsStatusPage.setText("读取失败：" + (r == null ? "无响应" : r.substring(4)));
@@ -8916,6 +8937,18 @@ public final class LauncherActivity extends Activity
                         TextView info = tv(sb.toString(), 12, C_GOLD, false);
                         info.setPadding(0, dp(6), 0, dp(6));
                         wsDetail.addView(info);
+                        String pv = jsonString(r, "preview_url");
+                        if (pv != null && pv.length() > 0)
+                        {
+                            android.widget.ImageView picture = new android.widget.ImageView(LauncherActivity.this);
+                            picture.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                            picture.setBackground(option(false));
+                            LinearLayout.LayoutParams plp2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150));
+                            plp2.topMargin = dp(4);
+                            plp2.bottomMargin = dp(6);
+                            wsDetail.addView(picture, plp2);
+                            wsLoadThumb(picture, pv);
+                        }
                         String sdesc = jsonString(r, "short_description");
                         if (sdesc != null && sdesc.length() > 0)
                         {
@@ -8928,12 +8961,13 @@ public final class LauncherActivity extends Activity
                             desc.setPadding(0, dp(4), 0, dp(8));
                             wsDetail.addView(desc);
                         }
-                        wsDetail.addView(btnPrimary("下载并安装 / 更新 #" + id, new View.OnClickListener()
+                        final String dTitle = title == null ? ("工坊 " + id) : title;
+                        wsDetail.addView(btnPrimary("加入下载 / 更新 #" + id, new View.OnClickListener()
                         {
                             @Override
                             public void onClick(View v)
                             {
-                                startWorkshopDownload(id, wsStatusPage);
+                                wsQueueEnqueue(id, dTitle);
                             }
                         }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
                         TextView web = btnBox("在浏览器打开工坊页面", new View.OnClickListener()
@@ -8960,6 +8994,196 @@ public final class LauncherActivity extends Activity
         }).start();
     }
 
+    private void wsLoadThumb(final android.widget.ImageView iv, final String url)
+    {
+        new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                final byte[] bytes = port17.workshop.Bridge.fetchImage(url);
+                if (bytes == null || bytes.length == 0)
+                {
+                    return;
+                }
+                final android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                if (bm != null)
+                {
+                    runOnUiThread(new Runnable()
+                    {
+                        @Override
+                        public void run()
+                        {
+                            iv.setImageBitmap(bm);
+                        }
+                    });
+                }
+            }
+        }).start();
+    }
+
+    // ---- 工坊下载队列（顺序下载，一条一条来） ----
+    private void wsQueueEnqueue(final String id, final String title)
+    {
+        for (int i = 0; i < wsQueue.size(); i++)
+        {
+            String[] q = wsQueue.get(i);
+            if (q[0].equals(id) && (q[2].startsWith("等待") || q[2].startsWith("下载中")))
+            {
+                toast("已经在下载队列里了");
+                return;
+            }
+        }
+        wsQueue.add(new String[] { id, title == null ? ("工坊 " + id) : title, "等待下载" });
+        wsQueueRefresh();
+        toast("已加入下载队列");
+        if (!wsQueueRunning)
+        {
+            wsQueueRunning = true;
+            new Thread(new Runnable()
+            {
+                @Override
+                public void run()
+                {
+                    wsQueueRun();
+                }
+            }).start();
+        }
+    }
+
+    private void wsQueueRefreshUi()
+    {
+        runOnUiThread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                wsQueueRefresh();
+            }
+        });
+    }
+
+    private void wsQueueRefresh()
+    {
+        if (wsQueueView == null)
+        {
+            return;
+        }
+        if (wsQueue.isEmpty())
+        {
+            wsQueueView.setVisibility(View.GONE);
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("下载队列（").append(wsQueue.size()).append("）— 点这里清掉完成的\n");
+        for (int i = 0; i < wsQueue.size(); i++)
+        {
+            String[] q = wsQueue.get(i);
+            sb.append("  ").append(q[2]).append("  ").append(q[1]).append("  #").append(q[0]).append("\n");
+        }
+        wsQueueView.setText(sb.toString().trim());
+        wsQueueView.setVisibility(View.VISIBLE);
+    }
+
+    private void wsQueueClearDone()
+    {
+        for (int i = wsQueue.size() - 1; i >= 0; i--)
+        {
+            String s = wsQueue.get(i)[2];
+            if (s.equals("完成") || s.startsWith("失败"))
+            {
+                wsQueue.remove(i);
+            }
+        }
+        wsQueueRefresh();
+    }
+
+    private void wsQueueRun()
+    {
+        while (true)
+        {
+            final String[] t = pickQueuedTask();
+            if (t == null)
+            {
+                break;
+            }
+            final String id = t[0];
+            t[2] = "下载中…";
+            wsQueueRefreshUi();
+            final File out = new File(game, ".wsdl/" + id);
+            wsDeleteTree(out);
+            out.mkdirs();
+            final long[] last = new long[] { 0 };
+            port17.workshop.Bridge.download(294100L, Long.parseLong(id), out.getAbsolutePath(), new port17.workshop.WsCallback()
+            {
+                @Override
+                public void onState(String state)
+                {
+                }
+
+                @Override
+                public void onProgress(long written, long total)
+                {
+                    long now = System.currentTimeMillis();
+                    if (now - last[0] > 500)
+                    {
+                        last[0] = now;
+                        t[2] = "下载中 " + wsSizeText(written) + (total > 0 ? (" / " + wsSizeText(total)) : "");
+                        wsQueueRefreshUi();
+                    }
+                }
+
+                @Override
+                public void onLog(String line)
+                {
+                }
+
+                @Override
+                public void onDone(boolean ok, String message)
+                {
+                    if (ok)
+                    {
+                        File target = workshopFolderFor(id);
+                        if (target == null)
+                        {
+                            target = new File(game, "Mods/" + id);
+                        }
+                        installWorkshopFolder(out, target);
+                        t[2] = "完成";
+                    }
+                    else
+                    {
+                        wsDeleteTree(out);
+                        t[2] = "失败：" + message;
+                    }
+                }
+            });
+            wsQueueRefreshUi();
+        }
+        wsQueueRunning = false;
+        runOnUiThread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                wsQueueRefresh();
+                loadAsync();
+            }
+        });
+    }
+
+    private String[] pickQueuedTask()
+    {
+        for (int i = 0; i < wsQueue.size(); i++)
+        {
+            if (wsQueue.get(i)[2].equals("等待下载"))
+            {
+                return wsQueue.get(i);
+            }
+        }
+        return null;
+    }
+
     private void workshopSearch(final String kw, final int pageNo, final boolean append)
     {
         if (wsList == null || wsStatusPage == null)
@@ -8978,6 +9202,10 @@ public final class LauncherActivity extends Activity
         {
             wsList.removeView(wsMoreBtn);
         }
+        final android.app.ProgressDialog spd = new android.app.ProgressDialog(this);
+        spd.setMessage("正在加载…");
+        spd.setCancelable(true);
+        spd.show();
         new Thread(new Runnable()
         {
             @Override
@@ -9024,6 +9252,13 @@ public final class LauncherActivity extends Activity
                     @Override
                     public void run()
                     {
+                        try
+                        {
+                            spd.dismiss();
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
                         if (r == null || r.startsWith("ERR:"))
                         {
                             wsStatusPage.setText("搜索失败：" + (r == null ? "无响应" : r.substring(4)));
@@ -9040,7 +9275,7 @@ public final class LauncherActivity extends Activity
                             String[] dp2 = ds.split("\t", -1);
                             if (dp2.length >= 4)
                             {
-                                info.put(dp2[0], new String[] { dp2[2], dp2[3] });
+                                info.put(dp2[0], new String[] { dp2[2], dp2[3], dp2.length >= 6 ? dp2[5] : "" });
                             }
                         }
                         int n = 0;
@@ -9079,10 +9314,20 @@ public final class LauncherActivity extends Activity
                                     extra = "\n" + dts;
                                 }
                             }
-                            TextView b = tv(title + "  #" + id + extra, 13, C_TEXT, false);
-                            b.setPadding(dp(8), dp(8), dp(8), dp(8));
-                            b.setBackground(option(false));
-                            b.setOnClickListener(new View.OnClickListener()
+                            LinearLayout rowBox = row();
+                            rowBox.setPadding(dp(6), dp(6), dp(6), dp(6));
+                            rowBox.setBackground(option(false));
+                            android.widget.ImageView thumb = new android.widget.ImageView(LauncherActivity.this);
+                            thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                            thumb.setBackground(option(false));
+                            rowBox.addView(thumb, new LinearLayout.LayoutParams(dp(52), dp(52)));
+                            LinearLayout tcol = new LinearLayout(LauncherActivity.this);
+                            tcol.setOrientation(LinearLayout.VERTICAL);
+                            tcol.setPadding(dp(8), 0, 0, 0);
+                            tcol.addView(tv(title + "  #" + id, 13, C_TEXT, true));
+                            tcol.addView(tv(extra.trim().length() == 0 ? ("#" + id) : extra.trim(), 11, C_MUTED, false));
+                            rowBox.addView(tcol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                            rowBox.setOnClickListener(new View.OnClickListener()
                             {
                                 @Override
                                 public void onClick(View v)
@@ -9090,7 +9335,13 @@ public final class LauncherActivity extends Activity
                                     wsShowDetails(id);
                                 }
                             });
-                            wsList.addView(b);
+                            wsList.addView(rowBox);
+                            String[] inf2 = info.get(id);
+                            String pvurl = inf2 != null && inf2.length > 2 ? inf2[2] : "";
+                            if (pvurl.length() > 0)
+                            {
+                                wsLoadThumb(thumb, pvurl);
+                            }
                             n++;
                         }
                         if (n > 0)
@@ -9354,7 +9605,7 @@ public final class LauncherActivity extends Activity
                                     String[] dp2 = ds.split("\t", -1);
                                     if (dp2.length >= 4)
                                     {
-                                        info.put(dp2[0], new String[] { dp2[2], dp2[3] });
+                                        info.put(dp2[0], new String[] { dp2[2], dp2[3], dp2.length >= 6 ? dp2[5] : "" });
                                     }
                                 }
                                 int n = 0;
