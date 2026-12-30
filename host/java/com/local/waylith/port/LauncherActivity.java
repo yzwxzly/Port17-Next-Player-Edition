@@ -277,6 +277,7 @@ public final class LauncherActivity extends Activity
         }
         setContentView(buildUi());
         uiReady = true;
+        cleanWorkshopTemp();
         loadAsync();
     }
 
@@ -8955,6 +8956,7 @@ public final class LauncherActivity extends Activity
                             {
                                 if (!ok)
                                 {
+                                    wsDeleteTree(out);
                                     status.setText("下载失败：" + message);
                                     return;
                                 }
@@ -8972,6 +8974,29 @@ public final class LauncherActivity extends Activity
                 });
             }
         }).start();
+    }
+
+    private void cleanWorkshopTemp()
+    {
+        try
+        {
+            File wsdl = new File(game, ".wsdl");
+            if (wsdl.isDirectory())
+            {
+                File[] cs = wsdl.listFiles();
+                if (cs != null)
+                {
+                    for (File c : cs)
+                    {
+                        wsDeleteTree(c);
+                    }
+                }
+                wsdl.delete();
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
     }
 
     private static void wsDeleteTree(File f)
@@ -9286,6 +9311,7 @@ public final class LauncherActivity extends Activity
                             }
                             else
                             {
+                                wsDeleteTree(out);
                                 fails.append(title).append("：").append(message).append("\n");
                             }
                         }
