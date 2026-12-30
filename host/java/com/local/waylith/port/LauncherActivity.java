@@ -194,6 +194,7 @@ public final class LauncherActivity extends Activity
     private float simX = 0.5f, simY = 0.5f;
     private boolean uiReady;
     private TextView wsNotice;
+    private String wsUpdateNames = "";
     private boolean landCompact; // 横屏时页面整体缩紧一档（左栏导航 + 内容限宽）
     private boolean landTwoCol;  // 横屏（左栏导航）布局：后面的重新渲染也按两栏走
     private static final float LAND_SCALE = 0.85f;
@@ -908,7 +909,7 @@ public final class LauncherActivity extends Activity
             @Override
             public void onClick(View v)
             {
-                openWorkshop();
+                showWsNoticeDialog();
             }
         });
         top.addView(wsNotice, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -4076,6 +4077,7 @@ public final class LauncherActivity extends Activity
                 if (body.length() > 0)
                 {
                     int n = body.split("\n").length;
+                    wsUpdateNames = body;
                     line = "Steam 创意工坊：" + n + " 个模组有更新（点此打开工坊）";
                 }
             }
@@ -4086,6 +4088,7 @@ public final class LauncherActivity extends Activity
         if (line.length() == 0)
         {
             line = "Steam 创意工坊：打开工坊（会启动游戏）";
+            wsUpdateNames = "";
         }
         wsNotice.setText(line);
         wsNotice.setVisibility(View.VISIBLE);
@@ -8565,6 +8568,33 @@ public final class LauncherActivity extends Activity
     }
 
     // 启动游戏并在主菜单打开游戏内的 Steam 创意工坊窗口（PortMobile 读 openworkshop.txt 后删除并打开）。
+    private void showWsNoticeDialog()
+    {
+        if (wsUpdateNames.length() == 0)
+        {
+            openWorkshop();
+            return;
+        }
+        String names = wsUpdateNames;
+        if (names.length() > 1500)
+        {
+            names = names.substring(0, 1500) + "…";
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Steam 创意工坊更新")
+            .setMessage("这些模组在创意工坊里有新版本：\n\n" + names + "\n\n点「打开工坊」会启动游戏并自动弹出工坊窗口（已勾好这些模组）。")
+            .setNegativeButton("关闭", null)
+            .setPositiveButton("打开工坊", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    openWorkshop();
+                }
+            })
+            .show();
+    }
+
     private void openWorkshop()
     {
         if (!write(new File(game, "openworkshop.txt"), "1"))
@@ -12807,6 +12837,22 @@ public final class LauncherActivity extends Activity
             col.setPadding(dp(8), 0, dp(4), 0);
             col.addView(tv(mod.name, 15, active ? C_TEXT : C_MUTED, active));
             StringBuilder sub = new StringBuilder(mod.id);
+            if (mod.dir != null)
+            {
+                String wsfn = mod.dir.getName();
+                boolean wsDigits = wsfn.length() >= 5;
+                for (int wi = 0; wi < wsfn.length() && wsDigits; wi++)
+                {
+                    if (wsfn.charAt(wi) < '0' || wsfn.charAt(wi) > '9')
+                    {
+                        wsDigits = false;
+                    }
+                }
+                if (wsDigits)
+                {
+                    sub.append(" · 工坊#").append(wsfn);
+                }
+            }
             if (!mod.present)
             {
                 sub.append(" · 缺文件夹");
