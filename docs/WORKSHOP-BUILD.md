@@ -1,0 +1,34 @@
+# 启动器内（游戏外）Steam 创意工坊：构建说明（2026-12-30 实验）
+
+目标：把 [Apricityx/WorkshopAndroidDownloader](https://github.com/Apricityx/WorkshopAndroidDownloader) 的
+`steam-protocol` + `workshop-core`（Kotlin/JVM）编进启动器的 classes.dex，让启动器自己搜索/查看/下载工坊模组。
+
+## 已经跑通的步骤（本机 /tmp 下）
+1. 下载 `steam-protocol/src/main/**`、`workshop-core/src/main/**` 源码（25 个文件，314KB）。
+2. 依赖（Maven Central）：protobuf-javalite 4.29.1、okhttp-jvm 5.3.2、okio-jvm 3.9.1、kotlinx-coroutines-core-jvm 1.8.1、
+   kotlinx-serialization-json/core-jvm 1.7.3、xz 1.10、kotlin-stdlib 2.2.21；编译工具 kotlin-compiler-embeddable 2.2.21 + kotlin-reflect + annotations + protoc 29.1（linux-aarch_64）。
+3. `protoc -I steam-protocol/src/main/proto --java_out=lite:gen steam_messages.proto content_manifest.proto` → 82 个 Java 文件 → javac。
+4. `K2JVMCompiler -no-stdlib -jvm-target 17 -classpath <gencls+依赖> -d kcls <所有 .kt + adapter/port17/workshop/Bridge.kt>`。
+   - 注意：`WorkshopChunkProcessor.kt` 里的 `decompressVzstd` 依赖 zstd-jni 原生库（glibc 版，Android 用不了）→
+     已改成抛错（"VZstd chunk: zstd is not available in this build"）；VZip（LZMA，xz jar 纯 Java）仍可用。
+5. 把 kcls + gencls 打成 jar，和启动器的 classes（jct）一起 `d8 --release --min-api 26 --lib android.jar` + 依赖 jar →
+   得到**单个 classes.dex，约 6.9MB**（合并后仍 <64K 方法，无需多 dex）。
+6. align-apk.py（base workbench APK）+ 这个 dex → apksigner → pm install。
+
+## adapter（port17/workshop/Bridge.kt）
+- `search(appId, query, page)`：抓 `steamcommunity.com/workshop/browse` 的 HTML（`workshopItem` 块里的
+  `data-publishedfileid` 与 `workshopItemTitle`）。
+- `details(appId, id)`：`PublishedFileResolver.resolve`（ISteamRemoteStorage/GetPublishedFileDetails，无需 key）→ metadataJson。
+- `download(appId, id, outDir, WsCallback)`：`WorkshopDownloadEngine`（Direct file_url / UGC manifest+chunk，匿名 CM），
+  进度回调 `onState/onProgress/onLog/onDone`。
+- 启动器 Java：模组页 →「Steam 创意工坊（游戏外）：搜索 / 下载 / 更新」→ 对话框（搜索 / 查看 / 下载）→ 下载到
+  `game/.wsdl/<id>` → 完成后移动到 `game/Mods/<id>`（游戏启动时 StartupHook 会自动处理模组程序集）。
+
+## 已知问题 / 网络限制（本机实测 2026-12-30）
+- `api.steampowered.com` 通（GetPublishedFileDetails 可用）。
+- **`steamcommunity.com` 在本机网络连接超时** → HTML 搜索会失败；`IPublishedFileService/QueryFiles` 无 key 返回 403。
+  → 关键词搜索需要 Steam Web API key（https://steamcommunity.com/dev/apikey，需在能访问社区的网络里申请），或改用 ID/链接。
+- Steam CM（WebSocket）下载在手机上是否可达 **尚未实测**（要真点一次下载才知道）。
+
+## 许可
+WorkshopAndroidDownloader 为独立开源项目（见其仓库 LICENSE）；本项目只编译使用其 :steam-protocol / :workshop-core 作参考/依赖，发布前按它的许可以及在 CREDITS 中注明。

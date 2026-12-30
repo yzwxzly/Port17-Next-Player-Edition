@@ -194,6 +194,7 @@ public final class LauncherActivity extends Activity
     private float simX = 0.5f, simY = 0.5f;
     private boolean uiReady;
     private TextView wsNotice;
+    private TextView wsOut;
     private String wsUpdateNames = "";
     private boolean landCompact; // 横屏时页面整体缩紧一档（左栏导航 + 内容限宽）
     private boolean landTwoCol;  // 横屏（左栏导航）布局：后面的重新渲染也按两栏走
@@ -913,6 +914,17 @@ public final class LauncherActivity extends Activity
             }
         });
         top.addView(wsNotice, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        wsOut = tv("Steam 创意工坊（游戏外）：搜索 / 下载 / 更新", 12, C_GOLD, true);
+        wsOut.setPadding(0, dp(4), 0, dp(2));
+        wsOut.setOnClickListener(new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                openWorkshopDialog();
+            }
+        });
+        top.addView(wsOut, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout saveRow = row();
         saveRow.setPadding(0, dp(6), 0, 0);
         saveRow.addView(btnPrimary("保存并打开游戏", new View.OnClickListener()
@@ -8568,6 +8580,392 @@ public final class LauncherActivity extends Activity
     }
 
     // 启动游戏并在主菜单打开游戏内的 Steam 创意工坊窗口（PortMobile 读 openworkshop.txt 后删除并打开）。
+
+    // ---- Steam 创意工坊（游戏外，启动器内）：搜索 / 详情 / 下载安装 ----
+    // 用 Apricityx/WorkshopAndroidDownloader 的 steam-protocol + workshop-core（Kotlin，已编进这个 dex），
+    // 经 port17.workshop.Bridge 调用。下载到 game/.wsdl/<id>，完成后移动到 game/Mods/<id>（游戏启动时自动处理程序集）。
+
+    private void openWorkshopDialog()
+    {
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(10), dp(14), dp(4));
+        final EditText q = new EditText(this);
+        q.setHint("搜索关键词，或粘贴工坊 ID / 链接");
+        q.setSingleLine(true);
+        q.setTextSize(13);
+        q.setTextColor(C_TEXT);
+        q.setHintTextColor(0xFF6A7480);
+        q.setBackground(frame(C_CARD2, C_LINE, 4, false));
+        q.setPadding(dp(10), 0, dp(10), 0);
+        box.addView(q, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+        LinearLayout btns = row();
+        btns.setPadding(0, dp(6), 0, 0);
+        TextView searchBtn = btnBox("搜索", null);
+        TextView detailBtn = btnBox("查看 / 下载", null);
+        btns.addView(searchBtn, btnWeight());
+        btns.addView(detailBtn, btnWeight());
+        box.addView(btns);
+        final TextView status = tv("Steam 创意工坊（游戏外）：输入关键词搜索 RimWorld 工坊模组，或粘贴 ID/链接后点「查看 / 下载」。", 11, C_MUTED, false);
+        status.setPadding(0, dp(6), 0, dp(2));
+        box.addView(status);
+        final android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(list, new android.widget.ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250)));
+        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Steam 创意工坊（游戏外）").setView(box).setNegativeButton("关闭", null).show();
+
+        searchBtn.setOnClickListener(new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                final String kw = q.getText().toString().trim();
+                if (kw.length() == 0)
+                {
+                    toast("先输入关键词");
+                    return;
+                }
+                status.setText("搜索中…");
+                list.removeAllViews();
+                new Thread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        final String r = port17.workshop.Bridge.search(294100L, kw, 1);
+                        runOnUiThread(new Runnable()
+                        {
+                            @Override
+                            public void run()
+                            {
+                                if (r == null || r.startsWith("ERR:"))
+                                {
+                                    status.setText("搜索失败：" + (r == null ? "无响应" : r.substring(4)));
+                                    return;
+                                }
+                                int n = 0;
+                                for (String line : r.split("\n"))
+                                {
+                                    String s = line.trim();
+                                    if (s.length() == 0)
+                                    {
+                                        continue;
+                                    }
+                                    String[] parts = s.split("\t", 2);
+                                    final String id = parts[0];
+                                    String title = parts.length > 1 ? parts[1] : id;
+                                    TextView b = tv(title + "  #" + id, 13, C_TEXT, false);
+                                    b.setPadding(dp(8), dp(8), dp(8), dp(8));
+                                    b.setBackground(option(false));
+                                    b.setOnClickListener(new View.OnClickListener()
+                                    {
+                                        @Override
+                                        public void onClick(View v)
+                                        {
+                                            q.setText(id);
+                                            loadWorkshopDetails(id, status, list);
+                                        }
+                                    });
+                                    list.addView(b);
+                                    n++;
+                                }
+                                status.setText(n > 0 ? ("找到 " + n + " 个结果，点一个查看") : "没有搜索到结果");
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+        detailBtn.setOnClickListener(new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                String id = workshopIdOf(q.getText().toString());
+                if (id == null)
+                {
+                    toast("请输入工坊 ID 或链接");
+                    return;
+                }
+                loadWorkshopDetails(id, status, list);
+                q.setText(id);
+            }
+        });
+    }
+
+    private static String workshopIdOf(String s)
+    {
+        if (s == null)
+        {
+            return null;
+        }
+        s = s.trim();
+        if (s.length() >= 5 && s.matches("[0-9]+"))
+        {
+            return s;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("id=([0-9]{5,})").matcher(s);
+        if (m.find())
+        {
+            return m.group(1);
+        }
+        return null;
+    }
+
+    private static String jsonString(String json, String key)
+    {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"" + key + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(json);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private static long jsonLong(String json, String key)
+    {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"" + key + "\"\\s*:\\s*(-?[0-9]+)").matcher(json);
+        if (!m.find())
+        {
+            return -1;
+        }
+        try
+        {
+            return Long.parseLong(m.group(1));
+        }
+        catch (Exception e)
+        {
+            return -1;
+        }
+    }
+
+    private static String wsSizeText(long bytes)
+    {
+        if (bytes < 0)
+        {
+            return "未知";
+        }
+        if (bytes >= 1048576L)
+        {
+            return String.format(Locale.US, "%.1f MB", bytes / 1048576.0);
+        }
+        return (bytes / 1024) + " KB";
+    }
+
+    private void loadWorkshopDetails(final String id, final TextView status, final LinearLayout list)
+    {
+        status.setText("读取详情…");
+        list.removeAllViews();
+        new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                final String r = port17.workshop.Bridge.details(294100L, Long.parseLong(id));
+                runOnUiThread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        if (r == null || r.startsWith("ERR:"))
+                        {
+                            status.setText("读取失败：" + (r == null ? "无响应" : r.substring(4)));
+                            return;
+                        }
+                        String title = jsonString(r, "title");
+                        long size = jsonLong(r, "file_size");
+                        long updated = jsonLong(r, "time_updated");
+                        long cached = jsonLong(r, "hcontent_file");
+                        String upd = updated > 0 ? new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date(updated * 1000L)) : "未知";
+                        StringBuilder sb = new StringBuilder();
+                        sb.append(title == null ? ("工坊 " + id) : title).append("  #").append(id).append("\n");
+                        sb.append("大小：").append(wsSizeText(size)).append(" · 更新：").append(upd);
+                        sb.append(" · 方式：").append(cached > 0 ? "UGC 清单" : "file_url");
+                        status.setText(sb.toString());
+                        TextView dl = btnBox("下载并安装 / 更新 #" + id, new View.OnClickListener()
+                        {
+                            @Override
+                            public void onClick(View v)
+                            {
+                                startWorkshopDownload(id, status);
+                            }
+                        });
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+                        lp.topMargin = dp(4);
+                        list.addView(dl, lp);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void startWorkshopDownload(final String id, final TextView status)
+    {
+        final File out = new File(game, ".wsdl/" + id);
+        wsDeleteTree(out);
+        out.mkdirs();
+        status.setText("下载中…（可在通知栏看进度）");
+        new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                final long[] lastUi = new long[] { 0 };
+                port17.workshop.Bridge.download(294100L, Long.parseLong(id), out.getAbsolutePath(), new port17.workshop.WsCallback()
+                {
+                    @Override
+                    public void onState(final String state)
+                    {
+                        runOnUiThread(new Runnable()
+                        {
+                            @Override
+                            public void run()
+                            {
+                                status.setText("状态：" + state);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onProgress(long written, long total)
+                    {
+                        long now = System.currentTimeMillis();
+                        if (now - lastUi[0] < 400)
+                        {
+                            return;
+                        }
+                        lastUi[0] = now;
+                        final String txt = "下载中… " + wsSizeText(written) + (total > 0 ? (" / " + wsSizeText(total)) : "");
+                        runOnUiThread(new Runnable()
+                        {
+                            @Override
+                            public void run()
+                            {
+                                status.setText(txt);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onLog(final String line)
+                    {
+                        runOnUiThread(new Runnable()
+                        {
+                            @Override
+                            public void run()
+                            {
+                                status.setText(line);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onDone(final boolean ok, final String message)
+                    {
+                        runOnUiThread(new Runnable()
+                        {
+                            @Override
+                            public void run()
+                            {
+                                if (!ok)
+                                {
+                                    status.setText("下载失败：" + message);
+                                    return;
+                                }
+                                installWorkshopFolder(out, new File(game, "Mods/" + id));
+                                status.setText("已安装到 Mods/" + id + "（" + message + "）。回到模组页刷新，启用后保存并打开游戏；首次启用时游戏会自动处理程序集。");
+                                loadAsync();
+                            }
+                        });
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private static void wsDeleteTree(File f)
+    {
+        if (f == null || !f.exists())
+        {
+            return;
+        }
+        if (f.isDirectory())
+        {
+            File[] cs = f.listFiles();
+            if (cs != null)
+            {
+                for (File c : cs)
+                {
+                    wsDeleteTree(c);
+                }
+            }
+        }
+        f.delete();
+    }
+
+    private void installWorkshopFolder(File src, File dst)
+    {
+        try
+        {
+            wsDeleteTree(dst);
+            if (!moveTree(src, dst))
+            {
+                toast("移动下载文件失败");
+            }
+        }
+        catch (Throwable e)
+        {
+            toast("安装失败：" + e.getMessage());
+        }
+    }
+
+    private static boolean moveTree(File src, File dst)
+    {
+        if (src.isDirectory())
+        {
+            if (!dst.exists() && !dst.mkdirs())
+            {
+                return false;
+            }
+            File[] cs = src.listFiles();
+            if (cs != null)
+            {
+                for (File c : cs)
+                {
+                    if (!moveTree(c, new File(dst, c.getName())))
+                    {
+                        return false;
+                    }
+                }
+            }
+            src.delete();
+            return true;
+        }
+        if (src.isFile())
+        {
+            if (!src.renameTo(dst))
+            {
+                try
+                {
+                    java.io.InputStream in = new java.io.FileInputStream(src);
+                    java.io.OutputStream os = new java.io.FileOutputStream(dst);
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0)
+                    {
+                        os.write(buf, 0, n);
+                    }
+                    in.close();
+                    os.close();
+                    src.delete();
+                }
+                catch (Exception e)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     private void showWsNoticeDialog()
     {
         if (wsUpdateNames.length() == 0)
