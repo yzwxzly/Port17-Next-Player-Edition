@@ -210,6 +210,12 @@ public final class LauncherActivity extends Activity
     private int wsDaysState = 7;
     private String wsLastQuery = "";
     private int wsLastPage = 1;
+    private TextView wsDescTv;
+    private TextView wsDescToggle;
+    private String wsDescOrig = "";
+    private String wsDescTr = "";
+    private boolean wsSwapMode;
+    private boolean wsShowingOrig;
     private TextView wsQueueView;
     private AlertDialog wsSettingsDlg;
     private AlertDialog wsQueueDlg;
@@ -475,17 +481,7 @@ public final class LauncherActivity extends Activity
             {
                 continue;
             }
-            if (land && k != 4)
-            {
-                // 横屏：内容限宽居中（不把卡片拉到满屏），更紧凑
-                int w = getResources().getDisplayMetrics().widthPixels - dp(92) - dp(16);
-                w = Math.min(w, dp(760));
-                box.addView(p, new FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL));
-            }
-            else
-            {
-                box.addView(p);
-            }
+            box.addView(p);
         }
 
         if (land)
@@ -940,8 +936,11 @@ public final class LauncherActivity extends Activity
                 showWsNoticeDialog();
             }
         });
-        LinearLayout wsRow = row();
-        wsRow.setPadding(0, dp(6), 0, 0);
+        LinearLayout wsRow = landCompact ? actions : row();
+        if (!landCompact)
+        {
+            wsRow.setPadding(0, dp(6), 0, 0);
+        }
         wsRow.addView(btnSmall("创意工坊…", new View.OnClickListener()
         {
             @Override
@@ -958,7 +957,10 @@ public final class LauncherActivity extends Activity
                 checkWorkshopUpdates();
             }
         }), btnSmallWeight());
-        top.addView(wsRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (!landCompact)
+        {
+            top.addView(wsRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         LinearLayout saveRow = row();
         saveRow.setPadding(0, dp(6), 0, 0);
         saveRow.addView(btnPrimary("保存并打开游戏", new View.OnClickListener()
@@ -8725,46 +8727,9 @@ public final class LauncherActivity extends Activity
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             tlp.leftMargin = dp(8);
             top.addView(wtitle, tlp);
-            final android.view.View qbtn = new android.view.View(this)
-            {
-                @Override
-                protected void onDraw(android.graphics.Canvas canvas)
-                {
-                    float w = getWidth();
-                    float h = getHeight();
-                    if (w < 2f || h < 2f)
-                    {
-                        return;
-                    }
-                    float cx = w * 0.5f;
-                    float cy = h * 0.5f;
-                    float r = Math.min(w, h) * 0.5f - 1f;
-                    android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                    p.setShader(new android.graphics.LinearGradient(cx - r, cy + r, cx + r, cy - r, new int[] { 0xFF4A3410, 0xFF8A682E, 0xFFC29A50, 0xFFF2DFAE }, new float[] { 0f, 0.4f, 0.75f, 1f }, android.graphics.Shader.TileMode.CLAMP));
-                    canvas.drawCircle(cx, cy, r, p);
-                    p.setShader(null);
-                    p.setStyle(android.graphics.Paint.Style.STROKE);
-                    p.setStrokeWidth(2f);
-                    p.setColor(0xFF2E210C);
-                    canvas.drawCircle(cx, cy, r, p);
-                    p.setStrokeWidth(1f);
-                    p.setColor(0x66FFF3CC);
-                    canvas.drawCircle(cx, cy, r - 3f, p);
-                    p.setStyle(android.graphics.Paint.Style.FILL);
-                    p.setColor(0xFF2A1E0B);
-                    float s = r * 0.5f;
-                    android.graphics.Path arrow = new android.graphics.Path();
-                    arrow.moveTo(cx - s * 0.24f, cy - s * 0.62f);
-                    arrow.lineTo(cx + s * 0.24f, cy - s * 0.62f);
-                    arrow.lineTo(cx + s * 0.24f, cy - s * 0.05f);
-                    arrow.lineTo(cx + s * 0.56f, cy - s * 0.05f);
-                    arrow.lineTo(cx, cy + s * 0.72f);
-                    arrow.lineTo(cx - s * 0.56f, cy - s * 0.05f);
-                    arrow.lineTo(cx - s * 0.24f, cy - s * 0.05f);
-                    arrow.close();
-                    canvas.drawPath(arrow, p);
-                }
-            };
+            TextView qbtn = tv("⇩", 17, 0xFFFFF4DE, true);
+            qbtn.setGravity(Gravity.CENTER);
+            qbtn.setBackground(bevel(C_GOLD_BG, C_GOLD_HI, C_GOLD_LO, 4));
             qbtn.setOnClickListener(new View.OnClickListener()
             {
                 @Override
@@ -8773,7 +8738,7 @@ public final class LauncherActivity extends Activity
                     showWorkshopQueue();
                 }
             });
-            LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(dp(38), dp(38));
+            LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(dp(40), dp(36));
             qlp.rightMargin = dp(6);
             top.addView(qbtn, qlp);
             top.addView(btnSmall("设置", new View.OnClickListener()
@@ -9028,14 +8993,32 @@ public final class LauncherActivity extends Activity
                         if (sdesc != null && sdesc.length() > 0)
                         {
                             final String sdFull = wsUnescape(sdesc);
-                            String sd = sdFull;
-                            if (sd.length() > 2500)
+                            wsDescOrig = sdFull;
+                            wsDescTr = "";
+                            wsShowingOrig = false;
+                            wsSwapMode = getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("wsSwapDesc", false);
+                            LinearLayout dhead = row();
+                            dhead.addView(tv("简介", 12, C_GOLD, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                            wsDescToggle = tv("", 11, C_GOLD, true);
+                            wsDescToggle.setPadding(dp(6), dp(2), dp(6), dp(2));
+                            wsDescToggle.setBackground(option(false));
+                            wsDescToggle.setVisibility(View.GONE);
+                            wsDescToggle.setOnClickListener(new View.OnClickListener()
                             {
-                                sd = sd.substring(0, 2500) + "…";
-                            }
-                            TextView desc = tv(sd, 12, C_TEXT, false);
+                                @Override
+                                public void onClick(View v)
+                                {
+                                    wsShowingOrig = !wsShowingOrig;
+                                    wsUpdateDescView();
+                                }
+                            });
+                            dhead.addView(wsDescToggle);
+                            wsDetail.addView(dhead);
+                            TextView desc = tv("", 12, C_TEXT, false);
                             desc.setPadding(0, dp(4), 0, dp(8));
                             wsDetail.addView(desc);
+                            wsDescTv = desc;
+                            wsUpdateDescView();
                             final TextView transTv = tv("", 12, C_TEXT, false);
                             transTv.setPadding(0, 0, 0, dp(8));
                             transTv.setVisibility(View.GONE);
@@ -9047,8 +9030,13 @@ public final class LauncherActivity extends Activity
                                 String savedTr = read(transFile);
                                 if (savedTr != null && savedTr.trim().length() > 0)
                                 {
-                                    transTv.setText(savedTr.trim());
-                                    transTv.setVisibility(View.VISIBLE);
+                                    wsDescTr = savedTr.trim();
+                                    wsUpdateDescView();
+                                    if (!wsSwapMode)
+                                    {
+                                        transTv.setText(wsDescTr);
+                                        transTv.setVisibility(View.VISIBLE);
+                                    }
                                 }
                             }
                             if (transTv.getVisibility() != View.VISIBLE && getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("wsAutoTranslate", false))
@@ -9248,6 +9236,42 @@ public final class LauncherActivity extends Activity
         wsQueueDlg.show();
     }
 
+    private String wsTruncOrig()
+    {
+        String s = wsDescOrig == null ? "" : wsDescOrig;
+        if (s.length() > 2500)
+        {
+            s = s.substring(0, 2500) + "…";
+        }
+        return s;
+    }
+
+    private void wsUpdateDescView()
+    {
+        if (wsDescTv == null)
+        {
+            return;
+        }
+        boolean hasTr = wsDescTr != null && wsDescTr.length() > 0;
+        if (wsSwapMode && hasTr)
+        {
+            wsDescTv.setText(wsShowingOrig ? wsTruncOrig() : wsDescTr);
+            if (wsDescToggle != null)
+            {
+                wsDescToggle.setVisibility(View.VISIBLE);
+                wsDescToggle.setText(wsShowingOrig ? "显示译文" : "显示原文");
+            }
+        }
+        else
+        {
+            wsDescTv.setText(wsTruncOrig());
+            if (wsDescToggle != null)
+            {
+                wsDescToggle.setVisibility(View.GONE);
+            }
+        }
+    }
+
     private void wsTranslateDesc(final String id, final String sdFull, final TextView transTv, final boolean keepDesc)
     {
         JSONArray msgs = new JSONArray();
@@ -9286,8 +9310,14 @@ public final class LauncherActivity extends Activity
                                 {
                                 }
                             }
-                            transTv.setText(tr);
-                            transTv.setVisibility(View.VISIBLE);
+                            wsDescTr = tr;
+                            wsShowingOrig = false;
+                            wsUpdateDescView();
+                            if (!wsSwapMode)
+                            {
+                                transTv.setText(tr);
+                                transTv.setVisibility(View.VISIBLE);
+                            }
                         }
                         else
                         {
@@ -9987,6 +10017,12 @@ public final class LauncherActivity extends Activity
         autoBox.setTextColor(C_TEXT);
         autoBox.setChecked(sp.getBoolean("wsAutoTranslate", false));
         c2.addView(autoBox);
+        final android.widget.CheckBox swapBox = new android.widget.CheckBox(this);
+        swapBox.setText("翻译后替换简介原文（简介旁可切换原文/译文）");
+        swapBox.setTextSize(12);
+        swapBox.setTextColor(C_TEXT);
+        swapBox.setChecked(sp.getBoolean("wsSwapDesc", false));
+        c2.addView(swapBox);
         box.addView(c2);
 
         LinearLayout c3 = card();
@@ -10054,6 +10090,7 @@ public final class LauncherActivity extends Activity
                 final String h = host.getText().toString().trim();
                 final boolean keepNow = keepBox.isChecked();
                 final boolean autoNow = autoBox.isChecked();
+                final boolean swapNow = swapBox.isChecked();
                 if (keepWas && !keepNow)
                 {
                     new AlertDialog.Builder(LauncherActivity.this)
@@ -10072,7 +10109,7 @@ public final class LauncherActivity extends Activity
                             @Override
                             public void onClick(DialogInterface d, int w)
                             {
-                                wsSaveSettings(false, autoNow, h, pv);
+                                wsSaveSettings(false, autoNow, swapNow, h, pv);
                                 if (wsSettingsDlg != null)
                                 {
                                     wsSettingsDlg.dismiss();
@@ -10084,7 +10121,7 @@ public final class LauncherActivity extends Activity
                 }
                 else
                 {
-                    wsSaveSettings(keepNow, autoNow, h, pv);
+                    wsSaveSettings(keepNow, autoNow, swapNow, h, pv);
                     if (wsSettingsDlg != null)
                     {
                         wsSettingsDlg.dismiss();
@@ -10101,10 +10138,10 @@ public final class LauncherActivity extends Activity
         wsSettingsDlg.show();
     }
 
-    private void wsSaveSettings(boolean keepDesc, boolean autoTrans, String hostStr, int portVal)
+    private void wsSaveSettings(boolean keepDesc, boolean autoTrans, boolean swapDesc, String hostStr, int portVal)
     {
         SharedPreferences sp = getSharedPreferences("launcher", MODE_PRIVATE);
-        sp.edit().putString("wsProxyHost", hostStr).putInt("wsProxyPort", portVal).putBoolean("wsKeepDesc", keepDesc).putBoolean("wsAutoTranslate", autoTrans).apply();
+        sp.edit().putString("wsProxyHost", hostStr).putInt("wsProxyPort", portVal).putBoolean("wsKeepDesc", keepDesc).putBoolean("wsAutoTranslate", autoTrans).putBoolean("wsSwapDesc", swapDesc).apply();
         if (!keepDesc)
         {
             deleteDescTranslations();
