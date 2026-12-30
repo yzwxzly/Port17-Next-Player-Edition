@@ -5,6 +5,12 @@ import kotlinx.serialization.json.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import top.apricityx.workshop.steam.protocol.SteamDirectoryClient
+import top.apricityx.workshop.steam.protocol.OkHttpSteamCmSession
+import top.apricityx.workshop.steam.protocol.SteamAccountSession
+import top.apricityx.workshop.steam.protocol.SteamAuthSessionDetails
+import top.apricityx.workshop.steam.protocol.SteamAuthenticationClient
+import top.apricityx.workshop.steam.protocol.SteamCredentialAuthSession
+import top.apricityx.workshop.steam.protocol.SteamGuardChallengeType
 import top.apricityx.workshop.steam.protocol.newDefaultOkHttpClient
 import top.apricityx.workshop.workshop.*
 import java.io.File
@@ -25,6 +31,79 @@ object Bridge {
     fun setProxy(host: String, port: Int) {
         proxyHost = if (host.isNullOrBlank()) null else host
         proxyPort = port
+    }
+
+    private var guardData: String? = null
+    private var pendingAuth: SteamCredentialAuthSession? = null
+    private var account: SteamAccountSession? = null
+
+    @JvmStatic
+    fun setAccount(name: String, steamId: Long, refreshToken: String, guard: String?) {
+        guardData = if (guard.isNullOrBlank()) null else guard
+        account = if (refreshToken.isBlank()) null else SteamAccountSession(accountName = name, steamId = steamId, refreshToken = refreshToken)
+    }
+
+    @JvmStatic
+    fun getGuardData(): String = guardData ?: ""
+
+    @JvmStatic
+    fun logout() {
+        try {
+            pendingAuth?.close()
+        } catch (_: Throwable) {
+        }
+        pendingAuth = null
+        account = null
+    }
+
+    @JvmStatic
+    fun isLoggedIn(): Boolean = account != null
+
+    @JvmStatic
+    fun loginBegin(user: String, pass: String): String {
+        return try {
+            val c = client()
+            val dir = SteamDirectoryClient(c)
+            val auth = SteamAuthenticationClient(dir) { OkHttpSteamCmSession(c) }
+            val sess = runBlocking {
+                auth.beginAuthSession(SteamAuthSessionDetails(username = user, password = pass, guardData = guardData, deviceFriendlyName = "Port17 Next"))
+            }
+            pendingAuth = sess
+            "OK:" + sess.challenges.joinToString(",") { it.type.name }
+        } catch (e: Throwable) {
+            "ERR:" + (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    @JvmStatic
+    fun loginSubmitGuard(code: String): String {
+        return try {
+            val s = pendingAuth ?: return "ERR:请先点登录"
+            val ch = s.challenges.firstOrNull { it.type == SteamGuardChallengeType.EmailCode || it.type == SteamGuardChallengeType.DeviceCode }
+            if (ch == null) return "ERR:这个账号不需要输入验证码（可能要在手机上确认）"
+            runBlocking { s.submitGuardCode(ch.type, code) }
+            "OK:已提交验证码"
+        } catch (e: Throwable) {
+            "ERR:" + (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    @JvmStatic
+    fun loginPoll(): String {
+        return try {
+            val s = pendingAuth ?: return "ERR:请先点登录"
+            val r = runBlocking { s.pollStatus() } ?: return "WAIT"
+            try {
+                s.close()
+            } catch (_: Throwable) {
+            }
+            pendingAuth = null
+            guardData = r.newGuardData ?: guardData
+            account = SteamAccountSession(accountName = r.accountName, steamId = r.steamId, refreshToken = r.refreshToken)
+            "OK:" + r.accountName + "\t" + r.steamId + "\t" + r.refreshToken
+        } catch (e: Throwable) {
+            "ERR:" + (e.message ?: e.javaClass.simpleName)
+        }
     }
 
     private fun client(): OkHttpClient {
@@ -54,7 +133,10 @@ object Bridge {
             val resolver = PublishedFileResolver(client)
             val direct = DirectWorkshopDownloader(client)
             val dir = SteamDirectoryClient(client)
-            val ugc = UgcWorkshopDownloader(client, dir)
+            val ugc = UgcWorkshopDownloader(client, dir, sessionConnector = { session, servers ->
+                val a = account
+                if (a != null) session.connectWithRefreshToken(servers, a) else session.connectAnonymous(servers)
+            })
             val engine = WorkshopDownloadEngine(resolver, direct, ugc)
             val req = WorkshopDownloadRequest(appId.toUInt(), id.toULong(), File(outDir))
             runBlocking {

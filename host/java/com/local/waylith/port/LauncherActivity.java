@@ -295,6 +295,7 @@ public final class LauncherActivity extends Activity
         setContentView(buildUi());
         uiReady = true;
         cleanWorkshopTemp();
+        wsApplySavedAccount();
         loadAsync();
     }
 
@@ -9630,6 +9631,205 @@ public final class LauncherActivity extends Activity
         }
     }
 
+    private static long wsParseLong(String s)
+    {
+        try
+        {
+            return Long.parseLong(s.trim());
+        }
+        catch (Exception e)
+        {
+            return 0L;
+        }
+    }
+
+    private void wsApplySavedAccount()
+    {
+        SharedPreferences sp = getSharedPreferences("launcher", MODE_PRIVATE);
+        String refresh = sp.getString("wsSteamRefresh", "");
+        port17.workshop.Bridge.setAccount(sp.getString("wsSteamName", ""), sp.getLong("wsSteamId", 0L), refresh == null ? "" : refresh, sp.getString("wsGuardData", null));
+    }
+
+    private void showWsLoginDialog()
+    {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(10), dp(14), dp(6));
+        SharedPreferences sp = getSharedPreferences("launcher", MODE_PRIVATE);
+        final TextView st = tv("", 11, C_MUTED, false);
+        boolean logged = sp.getString("wsSteamRefresh", "").length() > 0;
+        st.setText(logged ? ("当前已登录：" + sp.getString("wsSteamName", "") + "（可重新登录切换账号）") : "当前未登录（匿名浏览/下载；部分受限模组需要登录）");
+        box.addView(st);
+        final EditText user = new EditText(this);
+        user.setHint("Steam 账号名");
+        user.setSingleLine(true);
+        user.setTextSize(13);
+        user.setTextColor(C_TEXT);
+        user.setHintTextColor(0xFF6A7480);
+        user.setBackground(frame(C_CARD2, C_LINE, 4, false));
+        user.setPadding(dp(10), 0, dp(10), 0);
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        ulp.topMargin = dp(6);
+        box.addView(user, ulp);
+        final EditText pass = new EditText(this);
+        pass.setHint("密码");
+        pass.setSingleLine(true);
+        pass.setTextSize(13);
+        pass.setTextColor(C_TEXT);
+        pass.setHintTextColor(0xFF6A7480);
+        pass.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pass.setBackground(frame(C_CARD2, C_LINE, 4, false));
+        pass.setPadding(dp(10), 0, dp(10), 0);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        plp.topMargin = dp(6);
+        box.addView(pass, plp);
+        final EditText code = new EditText(this);
+        code.setHint("Steam Guard 验证码（如果需要）");
+        code.setSingleLine(true);
+        code.setTextSize(13);
+        code.setTextColor(C_TEXT);
+        code.setHintTextColor(0xFF6A7480);
+        code.setBackground(frame(C_CARD2, C_LINE, 4, false));
+        code.setPadding(dp(10), 0, dp(10), 0);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        clp.topMargin = dp(6);
+        box.addView(code, clp);
+        final TextView msg = tv("", 11, C_MUTED, false);
+        msg.setPadding(0, dp(6), 0, dp(6));
+        box.addView(msg);
+        final AlertDialog[] dlgH = new AlertDialog[1];
+        box.addView(btnPrimary("登录", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                final String u = user.getText().toString().trim();
+                final String pw = pass.getText().toString();
+                if (u.length() == 0 || pw.length() == 0)
+                {
+                    msg.setText("填账号和密码");
+                    return;
+                }
+                msg.setText("正在登录…");
+                new Thread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        final String r = port17.workshop.Bridge.loginBegin(u, pw);
+                        runOnUiThread(new Runnable()
+                        {
+                            @Override
+                            public void run()
+                            {
+                                if (r == null || r.startsWith("ERR:"))
+                                {
+                                    msg.setText("登录失败：" + (r == null ? "无响应" : r.substring(4)));
+                                    return;
+                                }
+                                String ch = r.substring(3);
+                                boolean needCode = ch.contains("EmailCode") || ch.contains("DeviceCode");
+                                msg.setText(needCode ? ("需要验证码（" + ch + "）：输入后点「提交验证码」") : ("已发起登录（" + ch + "）：如果手机 Steam 令牌弹出确认请点确认，然后等待结果…"));
+                            }
+                        });
+                        for (int i = 0; i < 90; i++)
+                        {
+                            try
+                            {
+                                Thread.sleep(2500);
+                            }
+                            catch (Exception e)
+                            {
+                                break;
+                            }
+                            String pr = port17.workshop.Bridge.loginPoll();
+                            if (pr != null && pr.startsWith("OK:"))
+                            {
+                                final String[] parts = pr.substring(3).split("\t", -1);
+                                runOnUiThread(new Runnable()
+                                {
+                                    @Override
+                                    public void run()
+                                    {
+                                        SharedPreferences sp2 = getSharedPreferences("launcher", MODE_PRIVATE);
+                                        sp2.edit().putString("wsSteamName", parts.length > 0 ? parts[0] : u)
+                                            .putLong("wsSteamId", parts.length > 1 ? wsParseLong(parts[1]) : 0L)
+                                            .putString("wsSteamRefresh", parts.length > 2 ? parts[2] : "")
+                                            .putString("wsGuardData", port17.workshop.Bridge.getGuardData())
+                                            .apply();
+                                        wsApplySavedAccount();
+                                        msg.setText("登录成功：" + (parts.length > 0 ? parts[0] : u));
+                                        toast("Steam 登录成功");
+                                    }
+                                });
+                                break;
+                            }
+                            if (pr != null && pr.startsWith("ERR:"))
+                            {
+                                final String perr = pr;
+                                runOnUiThread(new Runnable()
+                                {
+                                    @Override
+                                    public void run()
+                                    {
+                                        msg.setText("出错：" + perr.substring(4));
+                                    }
+                                });
+                                break;
+                            }
+                        }
+                    }
+                }).start();
+            }
+        }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+        glp.topMargin = dp(6);
+        box.addView(btnBox("提交验证码", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                final String c = code.getText().toString().trim();
+                if (c.length() == 0)
+                {
+                    msg.setText("填验证码");
+                    return;
+                }
+                msg.setText("提交中…");
+                new Thread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        final String r = port17.workshop.Bridge.loginSubmitGuard(c);
+                        runOnUiThread(new Runnable()
+                        {
+                            @Override
+                            public void run()
+                            {
+                                msg.setText(r == null ? "无响应" : (r.startsWith("OK:") ? "验证码已提交，等待登录结果…" : ("提交失败：" + r.substring(Math.min(4, r.length())))));
+                            }
+                        });
+                    }
+                }).start();
+            }
+        }), glp);
+        LinearLayout.LayoutParams xlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+        xlp.topMargin = dp(6);
+        box.addView(btnBox("关闭", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                if (dlgH[0] != null)
+                {
+                    dlgH[0].dismiss();
+                }
+            }
+        }), xlp);
+        dlgH[0] = new AlertDialog.Builder(this).setTitle("Steam 登录(游戏外工坊)").setView(box).show();
+    }
+
     private void showWorkshopSettings()
     {
         SharedPreferences sp = getSharedPreferences("launcher", MODE_PRIVATE);
@@ -9668,6 +9868,34 @@ public final class LauncherActivity extends Activity
         LinearLayout.LayoutParams kbp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         kbp.topMargin = dp(8);
         box.addView(keepBox, kbp);
+        TextView accLbl = tv("Steam 账号：" + (sp.getString("wsSteamRefresh", "").length() > 0 ? ("已登录 " + sp.getString("wsSteamName", "")) : "未登录（匿名浏览/下载）"), 12, C_GOLD, true);
+        accLbl.setPadding(0, dp(8), 0, 0);
+        box.addView(accLbl);
+        LinearLayout.LayoutParams loglp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        loglp.topMargin = dp(6);
+        box.addView(btnBox("登录 / 切换 Steam 账号…", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                showWsLoginDialog();
+            }
+        }), loglp);
+        if (sp.getString("wsSteamRefresh", "").length() > 0)
+        {
+            LinearLayout.LayoutParams outlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+            outlp.topMargin = dp(6);
+            box.addView(btnBox("退出登录", new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("wsSteamName", "").putLong("wsSteamId", 0L).putString("wsSteamRefresh", "").putString("wsGuardData", "").apply();
+                    port17.workshop.Bridge.logout();
+                    toast("已退出 Steam 登录");
+                }
+            }), outlp);
+        }
         new AlertDialog.Builder(this)
             .setTitle("创意工坊设置")
             .setView(box)
