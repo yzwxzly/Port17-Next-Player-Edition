@@ -156,10 +156,11 @@ namespace PortMobile
 		public static void AfterMainMenuControls(Rect __0)
 		{
 			string[] mods = names;
-			if (!on || mods.Length == 0 || Current.ProgramState != ProgramState.Entry)
+			if (Current.ProgramState != ProgramState.Entry)
 			{
 				return;
 			}
+			bool notice = on && mods.Length > 0;
 			try
 			{
 				Rect links = linksRect();
@@ -169,6 +170,20 @@ namespace PortMobile
 					return;
 				}
 				Text.Font = GameFont.Small;
+				if (!notice)
+				{
+					// 主菜单上的常驻入口: a button under the links that opens the Steam Workshop window.
+					Layout(__0, links, linksHeight(), 0f, out Rect blank, out Rect wsButton);
+					GUI.color = shadeColor();
+					Widgets.DrawAtlas(wsButton.ExpandedBy(4f), shade());
+					GUI.color = Color.white;
+					if (Widgets.ButtonText(wsButton, Texts.Chinese ? "Steam 创意工坊" : "Steam Workshop"))
+					{
+						WorkshopLoader.Open();
+					}
+					TooltipHandler.TipRegion(wsButton, Texts.Chinese ? "打开创意工坊窗口：搜索/下载/更新工坊模组（用 Steam 账号登录或用匿名）。" : "Open the Steam Workshop window: browse, download and update Workshop mods (sign in with Steam or anonymously).");
+					return;
+				}
 				string label = Texts.Chinese ? mods.Length + " 个 mod 有更新" : mods.Length == 1 ? "1 mod has an update" : mods.Length + " mods have updates";
 				Layout(__0, links, linksHeight(), Text.CalcHeight(label, links.width), out Rect text, out Rect button);
 				// The links' shade: the line reads over the picture as they do.
