@@ -58,3 +58,9 @@ WorkshopAndroidDownloader 为独立开源项目（见其仓库 LICENSE）；本�
 - 做法：从 AAR 取 `classes.jar`（进 d8 输入）和 `jni/arm64-v8a/libzstd-jni-1.5.6-9.so`（加进 APK 的 `lib/arm64-v8a/`，STORED；align-apk.py 会 4096 对齐）；
   `WorkshopChunkProcessor.decompressVzstd` 改回调用 `com.github.luben.zstd.Zstd.decompress`。
 - workbench base APK 已更新为带该 .so 的版本（entries 80）。
+
+## 工坊模组更新（2026-12-31 晚）
+- 模组页顶部：一行两个小按钮「创意工坊…」「检查工坊更新」（原来的两行金色文字已去掉，省空间）。
+- Bridge.detailsBatch(appId, ids)：批量 GetPublishedFileDetails，Java 里逐行解析 id/title/time_updated/file_size/hcontent。
+- 更新检查：工坊来源的已装模组（文件夹名为纯数字）→ detailsBatch → 与 `game/.wsinfo/<id>.txt` 里的 time_updated 比较；
+  第一次只登记基线；有变化 → 弹「工坊模组更新（N）」→「全部更新」→ ProgressDialog 依次 Bridge.download → 替换 Mods/<id> → 写回 .wsinfo。

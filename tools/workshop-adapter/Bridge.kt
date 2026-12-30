@@ -1,6 +1,7 @@
 package port17.workshop
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import top.apricityx.workshop.steam.protocol.SteamDirectoryClient
@@ -53,6 +54,34 @@ object Bridge {
             }
         } catch (e: Throwable) {
             try { cb.onDone(false, e.message ?: e.javaClass.simpleName) } catch (_: Throwable) {}
+        }
+    }
+
+    @JvmStatic
+    fun detailsBatch(appId: Long, ids: LongArray): String {
+        return try {
+            val client = newDefaultOkHttpClient()
+            val form = okhttp3.FormBody.Builder().add("itemcount", ids.size.toString())
+            for ((i, id) in ids.withIndex()) form.add("publishedfileids[" + i + "]", id.toString())
+            val req = okhttp3.Request.Builder()
+                .url("https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/")
+                .post(form.build()).build()
+            val body = client.newCall(req).execute().use { it.body?.string().orEmpty() }
+            val root = Json.parseToJsonElement(body).jsonObject
+            val arr = root["response"]?.jsonObject?.get("publishedfiledetails")?.jsonArray ?: return "ERR:no response"
+            val out = StringBuilder()
+            for (el in arr) {
+                val o = el.jsonObject
+                val id = o["publishedfileid"]?.jsonPrimitive?.content ?: continue
+                val title = (o["title"]?.jsonPrimitive?.content ?: "").replace('\t', ' ').replace('\n', ' ')
+                val tu = o["time_updated"]?.jsonPrimitive?.longOrNull ?: 0L
+                val sz = o["file_size"]?.jsonPrimitive?.longOrNull ?: 0L
+                val hc = o["hcontent_file"]?.jsonPrimitive?.longOrNull ?: 0L
+                out.append(id).append('\t').append(title).append('\t').append(tu).append('\t').append(sz).append('\t').append(hc).append('\n')
+            }
+            out.toString()
+        } catch (e: Throwable) {
+            "ERR:" + (e.message ?: e.javaClass.simpleName)
         }
     }
 

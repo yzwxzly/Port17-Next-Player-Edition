@@ -913,18 +913,25 @@ public final class LauncherActivity extends Activity
                 showWsNoticeDialog();
             }
         });
-        top.addView(wsNotice, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        wsOut = tv("Steam 创意工坊（游戏外）：搜索 / 下载 / 更新", 12, C_GOLD, true);
-        wsOut.setPadding(0, dp(4), 0, dp(2));
-        wsOut.setOnClickListener(new View.OnClickListener()
+        LinearLayout wsRow = row();
+        wsRow.setPadding(0, dp(6), 0, 0);
+        wsRow.addView(btnSmall("创意工坊…", new View.OnClickListener()
         {
             @Override
             public void onClick(View v)
             {
                 openWorkshopDialog();
             }
-        });
-        top.addView(wsOut, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }), btnSmallWeight());
+        wsRow.addView(btnSmall("检查工坊更新", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                checkWorkshopUpdates();
+            }
+        }), btnSmallWeight());
+        top.addView(wsRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout saveRow = row();
         saveRow.setPadding(0, dp(6), 0, 0);
         saveRow.addView(btnPrimary("保存并打开游戏", new View.OnClickListener()
@@ -9020,6 +9027,217 @@ public final class LauncherActivity extends Activity
         }
         toast("正在打开游戏，创意工坊将在主菜单弹出…");
         startGame();
+    }
+
+    // ---- 工坊模组更新（游戏外，用内置的 Steam 工坊栈） ----
+
+    private void checkWorkshopUpdates()
+    {
+        final List<String> ids = new ArrayList<String>();
+        for (Mod m : mods)
+        {
+            if (m.dir == null || !m.present)
+            {
+                continue;
+            }
+            String fn = m.dir.getName();
+            boolean digits = fn.length() >= 5;
+            for (int i = 0; i < fn.length() && digits; i++)
+            {
+                if (fn.charAt(i) < '0' || fn.charAt(i) > '9')
+                {
+                    digits = false;
+                }
+            }
+            if (digits)
+            {
+                ids.add(fn);
+            }
+        }
+        if (ids.isEmpty())
+        {
+            toast("没有从 Steam 创意工坊下载的模组");
+            return;
+        }
+        toast("正在检查 " + ids.size() + " 个工坊模组…");
+        new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                long[] arr = new long[ids.size()];
+                for (int i = 0; i < ids.size(); i++)
+                {
+                    arr[i] = Long.parseLong(ids.get(i));
+                }
+                final String r = port17.workshop.Bridge.detailsBatch(294100L, arr);
+                runOnUiThread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        if (r == null || r.startsWith("ERR:"))
+                        {
+                            toast("检查失败：" + (r == null ? "无响应" : r.substring(4)));
+                            return;
+                        }
+                        final List<String[]> ups = new ArrayList<String[]>();
+                        int checked = 0;
+                        for (String line : r.split("\n"))
+                        {
+                            String s = line.trim();
+                            if (s.length() == 0)
+                            {
+                                continue;
+                            }
+                            String[] p = s.split("\t", -1);
+                            if (p.length < 3)
+                            {
+                                continue;
+                            }
+                            String id = p[0], title = p[1], tu = p[2];
+                            File info = new File(game, ".wsinfo/" + id + ".txt");
+                            String oldTu = info.isFile() ? read(info).trim() : "";
+                            if (oldTu.length() == 0)
+                            {
+                                write(info, tu);
+                                oldTu = tu;
+                            }
+                            checked++;
+                            if (!oldTu.equals(tu))
+                            {
+                                ups.add(new String[] { id, title, tu });
+                            }
+                        }
+                        if (ups.isEmpty())
+                        {
+                            toast("检查了 " + checked + " 个工坊模组：都是最新的");
+                            return;
+                        }
+                        showWorkshopUpdates(ups);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void showWorkshopUpdates(final List<String[]> ups)
+    {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < ups.size(); i++)
+        {
+            sb.append("• ").append(ups.get(i)[1]).append("  #").append(ups.get(i)[0]).append("\n");
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("工坊模组更新（" + ups.size() + "）")
+            .setMessage(sb.toString() + "\n点「全部更新」会依次下载并替换到 Mods/<id>。")
+            .setNegativeButton("关闭", null)
+            .setPositiveButton("全部更新", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    startWorkshopUpdates(ups);
+                }
+            })
+            .show();
+    }
+
+    private void startWorkshopUpdates(final List<String[]> ups)
+    {
+        final android.app.ProgressDialog pd = new android.app.ProgressDialog(this);
+        pd.setTitle("正在更新工坊模组");
+        pd.setMessage("准备…");
+        pd.setCancelable(false);
+        pd.show();
+        new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                final StringBuilder fails = new StringBuilder();
+                int okc = 0;
+                for (int k = 0; k < ups.size(); k++)
+                {
+                    final String id = ups.get(k)[0];
+                    final String title = ups.get(k)[1];
+                    final String tu = ups.get(k)[2];
+                    final File out = new File(game, ".wsdl/" + id);
+                    wsDeleteTree(out);
+                    out.mkdirs();
+                    final boolean[] okFlag = new boolean[] { false };
+                    port17.workshop.Bridge.download(294100L, Long.parseLong(id), out.getAbsolutePath(), new port17.workshop.WsCallback()
+                    {
+                        @Override
+                        public void onState(final String state)
+                        {
+                            runOnUiThread(new Runnable()
+                            {
+                                @Override
+                                public void run()
+                                {
+                                    pd.setMessage(title + "\n状态：" + state);
+                                }
+                            });
+                        }
+
+                        @Override
+                        public void onProgress(final long written, final long total)
+                        {
+                            runOnUiThread(new Runnable()
+                            {
+                                @Override
+                                public void run()
+                                {
+                                    pd.setMessage(title + "\n下载中… " + wsSizeText(written) + (total > 0 ? (" / " + wsSizeText(total)) : ""));
+                                }
+                            });
+                        }
+
+                        @Override
+                        public void onLog(String line)
+                        {
+                        }
+
+                        @Override
+                        public void onDone(boolean ok, String message)
+                        {
+                            okFlag[0] = ok;
+                            if (ok)
+                            {
+                                installWorkshopFolder(out, new File(game, "Mods/" + id));
+                                write(new File(game, ".wsinfo/" + id + ".txt"), tu);
+                            }
+                            else
+                            {
+                                fails.append(title).append("：").append(message).append("\n");
+                            }
+                        }
+                    });
+                    if (okFlag[0])
+                    {
+                        okc++;
+                    }
+                }
+                final int okCount = okc;
+                runOnUiThread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        try
+                        {
+                            pd.dismiss();
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
+                        loadAsync();
+                        toast("工坊更新完成：" + okCount + "/" + ups.size() + (fails.length() > 0 ? ("（失败：\n" + fails.toString() + "）") : ""));
+                    }
+                });
+            }
+        }).start();
     }
 
     // ---- import from a folder (one mod, or a folder that holds several mods) ----
