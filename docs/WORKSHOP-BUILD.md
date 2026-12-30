@@ -32,3 +32,11 @@
 
 ## 许可
 WorkshopAndroidDownloader 为独立开源项目（见其仓库 LICENSE）；本项目只编译使用其 :steam-protocol / :workshop-core 作参考/依赖，发布前按它的许可以及在 CREDITS 中注明。
+
+## 坑（2026-12-31 修复）
+- **okio 版本**：okhttp 5.3.2 依赖 okio-jvm **3.16.4**（我们一开始用 3.9.1，运行时 NoSuchMethodError: Okio.socket）。用 3.16.4。
+- **别漏 DOTNET_DEX**：原有 mk 脚本的 d8 输入除了 launcher classes 还有 `libSystem.Security.Cryptography.Native.Android.dex`
+  （提供 net.dot.android.crypto.DotnetProxyTrustManager 等）。自定义 d8 合并时漏了它 → 进游戏时
+  libSystem.Security.Cryptography.Native 找不到 Java 类直接 SIGABRT（"GetClassGRef: class net/dot/android/crypto/DotnetProxyTrustManager was not found"）。
+  → d8 输入必须带上 `/root/workspace/tools/dotnet-android-coreclr/runtimes/android-arm64/native/libSystem.Security.Cryptography.Native.Android.dex`。
+- apksigner 被杀时可能留下不完整的输出文件：判断签名成功要看退出码 + zipfile.testzip()，不能只看文件存在。
