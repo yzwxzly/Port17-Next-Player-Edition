@@ -86,12 +86,14 @@ object Bridge {
     }
 
     @JvmStatic
-    fun search(appId: Long, query: String, page: Int): String {
+    fun search(appId: Long, query: String, page: Int, sort: String, days: Int): String {
         return try {
             val client = newDefaultOkHttpClient()
             val q = URLEncoder.encode(query, "UTF-8")
-            val url = "https://steamcommunity.com/workshop/browse/?appid=" + appId + "&searchtext=" + q +
-                "&childpublishedfileid=0&browsesort=textsearch&section=readytouseitems&actualsort=textsearch&p=" + page
+            val s = if (sort == "textsearch" || sort.isEmpty()) "trend" else sort
+            var url = "https://steamcommunity.com/workshop/browse/?appid=" + appId + "&searchtext=" + q +
+                "&childpublishedfileid=0&browsesort=" + s + "&section=readytouseitems&actualsort=" + s + "&p=" + page
+            if (days > 0) url += "&days=" + days
             val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
             val html = client.newCall(req).execute().use { it.body?.string().orEmpty() }
             parseSearch(html)

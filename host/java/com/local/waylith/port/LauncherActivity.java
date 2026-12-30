@@ -8677,6 +8677,60 @@ public final class LauncherActivity extends Activity
         btns.addView(searchBtn, btnWeight());
         btns.addView(detailBtn, btnWeight());
         box.addView(btns);
+        final String[] sortCodes = { "trend", "mostrecent", "lastupdated", "totaluniquesubscribers" };
+        final String[] sortNames = { "热门", "最新发布", "最近更新", "订阅最多" };
+        final String[] sortState = { "trend" };
+        LinearLayout sortRow = row();
+        final TextView[] sortChips = new TextView[sortNames.length];
+        for (int si = 0; si < sortNames.length; si++)
+        {
+            final String sc = sortCodes[si];
+            sortChips[si] = chip(sortNames[si], new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    sortState[0] = sc;
+                    for (int k = 0; k < sortChips.length; k++)
+                    {
+                        styleChip(sortChips[k], sortCodes[k].equals(sc));
+                    }
+                }
+            });
+            sortRow.addView(sortChips[si]);
+        }
+        styleChip(sortChips[0], true);
+        android.widget.HorizontalScrollView hsSort = new android.widget.HorizontalScrollView(this);
+        hsSort.setHorizontalScrollBarEnabled(false);
+        hsSort.addView(sortRow);
+        box.addView(hsSort, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final int[] daysCodes = { 7, 30, 90, 180, 365, 0 };
+        final String[] daysNames = { "本周", "30天", "3个月", "6个月", "1年", "全部时间" };
+        final int[] daysState = { 7 };
+        LinearLayout rangeRow = row();
+        final TextView[] rangeChips = new TextView[daysNames.length];
+        for (int di = 0; di < daysNames.length; di++)
+        {
+            final int dc = daysCodes[di];
+            rangeChips[di] = chip(daysNames[di], new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    daysState[0] = dc;
+                    for (int k = 0; k < rangeChips.length; k++)
+                    {
+                        styleChip(rangeChips[k], daysCodes[k] == dc);
+                    }
+                }
+            });
+            rangeRow.addView(rangeChips[di]);
+        }
+        styleChip(rangeChips[0], true);
+        android.widget.HorizontalScrollView hsRange = new android.widget.HorizontalScrollView(this);
+        hsRange.setHorizontalScrollBarEnabled(false);
+        hsRange.addView(rangeRow);
+        box.addView(hsRange, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         final TextView status = tv("Steam 创意工坊（游戏外）：输入关键词搜索 RimWorld 工坊模组，或粘贴 ID/链接后点「查看 / 下载」。", 11, C_MUTED, false);
         status.setPadding(0, dp(6), 0, dp(2));
         box.addView(status);
@@ -8705,7 +8759,42 @@ public final class LauncherActivity extends Activity
                     @Override
                     public void run()
                     {
-                        final String r = port17.workshop.Bridge.search(294100L, kw, 1);
+                        final String r = port17.workshop.Bridge.search(294100L, kw, 1, sortState[0], daysState[0]);
+                        java.util.List<String> idList = new ArrayList<String>();
+                        if (r != null && !r.startsWith("ERR:"))
+                        {
+                            for (String line : r.split("\n"))
+                            {
+                                String s = line.trim();
+                                if (s.length() == 0)
+                                {
+                                    continue;
+                                }
+                                String[] parts = s.split("\t", 2);
+                                if (parts.length > 0 && parts[0].length() > 0)
+                                {
+                                    idList.add(parts[0]);
+                                }
+                            }
+                        }
+                        String dr = "";
+                        if (!idList.isEmpty())
+                        {
+                            long[] ids2 = new long[idList.size()];
+                            for (int i = 0; i < idList.size(); i++)
+                            {
+                                try
+                                {
+                                    ids2[i] = Long.parseLong(idList.get(i));
+                                }
+                                catch (Exception e)
+                                {
+                                    ids2[i] = 0L;
+                                }
+                            }
+                            dr = port17.workshop.Bridge.detailsBatch(294100L, ids2);
+                        }
+                        final String drFinal = dr == null ? "" : dr;
                         runOnUiThread(new Runnable()
                         {
                             @Override
@@ -8715,6 +8804,20 @@ public final class LauncherActivity extends Activity
                                 {
                                     status.setText("搜索失败：" + (r == null ? "无响应" : r.substring(4)));
                                     return;
+                                }
+                                java.util.Map<String, String[]> info = new java.util.HashMap<String, String[]>();
+                                for (String dl : drFinal.split("\n"))
+                                {
+                                    String ds = dl.trim();
+                                    if (ds.length() == 0)
+                                    {
+                                        continue;
+                                    }
+                                    String[] dp2 = ds.split("\t", -1);
+                                    if (dp2.length >= 4)
+                                    {
+                                        info.put(dp2[0], new String[] { dp2[2], dp2[3] });
+                                    }
                                 }
                                 int n = 0;
                                 for (String line : r.split("\n"))
@@ -8727,7 +8830,32 @@ public final class LauncherActivity extends Activity
                                     String[] parts = s.split("\t", 2);
                                     final String id = parts[0];
                                     String title = parts.length > 1 ? parts[1] : id;
-                                    TextView b = tv(title + "  #" + id, 13, C_TEXT, false);
+                                    String extra = "";
+                                    String[] inf = info.get(id);
+                                    if (inf != null)
+                                    {
+                                        String dts = "";
+                                        try
+                                        {
+                                            long tu2 = Long.parseLong(inf[0]);
+                                            if (tu2 > 0)
+                                            {
+                                                dts = " · 更新 " + new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date(tu2 * 1000L));
+                                            }
+                                        }
+                                        catch (Exception ignored2)
+                                        {
+                                        }
+                                        try
+                                        {
+                                            extra = "\n" + wsSizeText(Long.parseLong(inf[1])) + dts;
+                                        }
+                                        catch (Exception ignored3)
+                                        {
+                                            extra = "\n" + dts;
+                                        }
+                                    }
+                                    TextView b = tv(title + "  #" + id + extra, 13, C_TEXT, false);
                                     b.setPadding(dp(8), dp(8), dp(8), dp(8));
                                     b.setBackground(option(false));
                                     b.setOnClickListener(new View.OnClickListener()
@@ -8808,6 +8936,60 @@ public final class LauncherActivity extends Activity
         }
     }
 
+    private static String wsUnescape(String s)
+    {
+        if (s == null)
+        {
+            return "";
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length(); i++)
+        {
+            char c = s.charAt(i);
+            if (c == '\\' && i + 1 < s.length())
+            {
+                char n = s.charAt(++i);
+                if (n == 'n')
+                {
+                    b.append('\n');
+                }
+                else if (n == 't')
+                {
+                    b.append('\t');
+                }
+                else if (n == 'r')
+                {
+                    b.append('\r');
+                }
+                else if (n == '"' || n == '\\' || n == '/')
+                {
+                    b.append(n);
+                }
+                else if (n == 'u' && i + 4 < s.length())
+                {
+                    try
+                    {
+                        b.append((char) Integer.parseInt(s.substring(i + 1, i + 5), 16));
+                        i += 4;
+                    }
+                    catch (Exception e)
+                    {
+                        b.append('\\').append(n);
+                    }
+                }
+                else
+                {
+                    b.append('\\').append(n);
+                }
+            }
+            else
+            {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
     private static String wsSizeText(long bytes)
     {
         if (bytes < 0)
@@ -8850,6 +9032,25 @@ public final class LauncherActivity extends Activity
                         sb.append(title == null ? ("工坊 " + id) : title).append("  #").append(id).append("\n");
                         sb.append("大小：").append(wsSizeText(size)).append(" · 更新：").append(upd);
                         sb.append(" · 方式：").append(cached > 0 ? "UGC 清单" : "file_url");
+                        long subs = jsonLong(r, "subscriptions");
+                        long views = jsonLong(r, "views");
+                        long fav = jsonLong(r, "favorited");
+                        if (subs >= 0 || views >= 0 || fav >= 0)
+                        {
+                            sb.append("\n订阅 ").append(subs < 0 ? "-" : String.valueOf(subs))
+                                .append(" · 浏览 ").append(views < 0 ? "-" : String.valueOf(views))
+                                .append(" · 收藏 ").append(fav < 0 ? "-" : String.valueOf(fav));
+                        }
+                        String sdesc = jsonString(r, "short_description");
+                        if (sdesc != null && sdesc.length() > 0)
+                        {
+                            String sd = wsUnescape(sdesc);
+                            if (sd.length() > 300)
+                            {
+                                sd = sd.substring(0, 300) + "…";
+                            }
+                            sb.append("\n简介：").append(sd);
+                        }
                         status.setText(sb.toString());
                         TextView dl = btnBox("下载并安装 / 更新 #" + id, new View.OnClickListener()
                         {
