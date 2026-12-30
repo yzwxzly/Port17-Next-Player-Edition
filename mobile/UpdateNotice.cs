@@ -97,6 +97,21 @@ namespace PortMobile
 			}
 			due = false;
 			upSince = -1;
+			// 启动器「创意工坊」按钮: the launcher wrote openworkshop.txt and started the game; open the window
+			// when the main menu is up, then remove the request.
+			try
+			{
+				string flag = System.IO.Path.Combine(AppContext.BaseDirectory, "openworkshop.txt");
+				if (System.IO.File.Exists(flag))
+				{
+					System.IO.File.Delete(flag);
+					WorkshopLoader.Open();
+				}
+			}
+			catch (Exception e)
+			{
+				Console.WriteLine("[mobile] workshop: open request failed: " + e.Message);
+			}
 			if (!on || !ready)
 			{
 				return;

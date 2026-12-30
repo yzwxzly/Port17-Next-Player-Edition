@@ -193,6 +193,8 @@ public final class LauncherActivity extends Activity
     private final Map<String, Bitmap> padCursorCache = new HashMap<String, Bitmap>();
     private float simX = 0.5f, simY = 0.5f;
     private boolean uiReady;
+    private boolean landCompact; // 横屏时页面整体缩紧一档（左栏导航 + 内容限宽）
+    private static final float LAND_SCALE = 0.85f;
     private int pendingTab = -1, pendingModTab, pendingModFilter, pendingPadMode, pendingPadSel = -1;
     private boolean pendingDirty, pendingPadDirty, pendingPadLoaded;
     private List<String> pendingOrder;
@@ -421,30 +423,58 @@ public final class LauncherActivity extends Activity
     {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(C_BG);
-
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-
-        FrameLayout box = new FrameLayout(this);
-        col.addView(box, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        boolean land = uiOrientLandscape;
+        landCompact = land;
 
         pages = new View[5];
         pages[0] = buildHome();
         pages[1] = buildMods();
         pages[2] = buildTools();
         pages[3] = buildAi();
+        landCompact = false;
         padOverlay = new FrameLayout(this);
         pages[4] = buildPadEditor();
-        for (View p : pages)
+
+        FrameLayout box = new FrameLayout(this);
+        for (int k = 0; k < pages.length; k++)
         {
-            if (p != null)
+            View p = pages[k];
+            if (p == null)
+            {
+                continue;
+            }
+            if (land && k != 4)
+            {
+                // 横屏：内容限宽居中（不把卡片拉到满屏），更紧凑
+                int w = getResources().getDisplayMetrics().widthPixels - dp(92) - dp(16);
+                w = Math.min(w, dp(760));
+                box.addView(p, new FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL));
+            }
+            else
             {
                 box.addView(p);
             }
         }
-        navBar = buildNav();
-        col.addView(navBar);
-        root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        if (land)
+        {
+            // 横屏：类别导航放左边一列（像游戏内设置页），内容在右
+            LinearLayout wrap = new LinearLayout(this);
+            wrap.setOrientation(LinearLayout.HORIZONTAL);
+            navBar = buildNav(true);
+            wrap.addView(navBar, new LinearLayout.LayoutParams(dp(88), ViewGroup.LayoutParams.MATCH_PARENT));
+            wrap.addView(box, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            root.addView(wrap, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        else
+        {
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.addView(box, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            navBar = buildNav(false);
+            col.addView(navBar);
+            root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         root.addView(padOverlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         switchTab(0);
         return root;
@@ -2603,19 +2633,26 @@ public final class LauncherActivity extends Activity
         return scroll;
     }
 
-    private View buildNav()
+    private View buildNav(boolean vertical)
     {
         LinearLayout nav = new LinearLayout(this);
-        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         nav.setBackground(round(C_CARD, C_LINE, 0));
-        nav.setPadding(dp(8), dp(6), dp(8), dp(6));
+        nav.setPadding(dp(vertical ? 4 : 8), dp(vertical ? 4 : 6), dp(vertical ? 4 : 8), dp(vertical ? 4 : 6));
         String[] names = { "主页", "模组", "工具", "AI" };
+        if (vertical)
+        {
+            TextView title = tv("P17", 11, C_GOLD, true);
+            title.setGravity(Gravity.CENTER);
+            title.setPadding(0, dp(6), 0, dp(6));
+            nav.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         for (int i = 0; i < names.length; i++)
         {
             final int index = i;
-            TextView t = tv(names[i], 14, C_MUTED, false);
+            TextView t = tv(names[i], vertical ? 13 : 14, C_MUTED, false);
             t.setGravity(Gravity.CENTER);
-            t.setPadding(0, dp(10), 0, dp(10));
+            t.setPadding(vertical ? dp(2) : 0, dp(vertical ? 14 : 10), vertical ? dp(2) : 0, dp(vertical ? 14 : 10));
             t.setOnClickListener(new View.OnClickListener()
             {
                 @Override
@@ -2625,7 +2662,16 @@ public final class LauncherActivity extends Activity
                 }
             });
             navItems[i] = t;
-            nav.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (vertical)
+            {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.topMargin = dp(4);
+                nav.addView(t, lp);
+            }
+            else
+            {
+                nav.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
         }
         return nav;
     }
@@ -3068,7 +3114,7 @@ public final class LauncherActivity extends Activity
     {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(size * uiDp);
+        t.setTextSize(size * uiDp * (landCompact ? LAND_SCALE : 1f));
         t.setTextColor(color);
         if (bold)
         {
@@ -3579,7 +3625,7 @@ public final class LauncherActivity extends Activity
 
     private int dp(int value)
     {
-        return (int)(value * getResources().getDisplayMetrics().density * uiDp + 0.5f);
+        return (int)(value * getResources().getDisplayMetrics().density * uiDp * (landCompact ? LAND_SCALE : 1f) + 0.5f);
     }
 
     // ---- loading ----
@@ -8324,7 +8370,33 @@ public final class LauncherActivity extends Activity
                 pickModFolder();
             }
         }), p2);
+        LinearLayout.LayoutParams p3 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        p3.topMargin = dp(8);
+        box.addView(btnPrimary("Steam 创意工坊（会打开游戏）", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                if (importDlg != null)
+                {
+                    importDlg.dismiss();
+                }
+                openWorkshop();
+            }
+        }), p3);
         importDlg = new AlertDialog.Builder(this).setTitle("导入模组").setView(box).setNegativeButton("取消", null).show();
+    }
+
+    // 启动游戏并在主菜单打开游戏内的 Steam 创意工坊窗口（PortMobile 读 openworkshop.txt 后删除并打开）。
+    private void openWorkshop()
+    {
+        if (!write(new File(game, "openworkshop.txt"), "1"))
+        {
+            toast("写入启动标记失败");
+            return;
+        }
+        toast("正在打开游戏，创意工坊将在主菜单弹出…");
+        startGame();
     }
 
     // ---- import from a folder (one mod, or a folder that holds several mods) ----
