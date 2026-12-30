@@ -51,3 +51,10 @@ WorkshopAndroidDownloader 为独立开源项目（见其仓库 LICENSE）；本�
 ## zstd（VZstd chunk）2026-12-31
 - zstd-jni 的原生库是 glibc 的，Android 用不了 → 换成 **io.airlift:aircompressor 2.0.3**（纯 Java Zstandard 解压，255KB）。
   WorkshopChunkProcessor.decompressVzstd 改为 io.airlift.compress.zstd.ZstdDecompressor().decompress(...)；d8 输入加 aircompressor.jar。
+
+## zstd 最终方案（2026-12-31）
+- 参考项目 Android 端用的是 `com.github.luben:zstd-jni:1.5.6-9@aar`（AAR 里带 `jni/arm64-v8a/libzstd-jni-1.5.6-9.so`）。
+- aircompressor 纯 Java 版**不行**：它用 `sun.misc.Unsafe.ARRAY_BYTE_BASE_OFFSET`，Android libcore 没有该字段（NoSuchFieldError）。
+- 做法：从 AAR 取 `classes.jar`（进 d8 输入）和 `jni/arm64-v8a/libzstd-jni-1.5.6-9.so`（加进 APK 的 `lib/arm64-v8a/`，STORED；align-apk.py 会 4096 对齐）；
+  `WorkshopChunkProcessor.decompressVzstd` 改回调用 `com.github.luben.zstd.Zstd.decompress`。
+- workbench base APK 已更新为带该 .so 的版本（entries 80）。
