@@ -105,7 +105,10 @@ object Bridge {
                 val sz = o["file_size"]?.jsonPrimitive?.longOrNull ?: 0L
                 val hc = o["hcontent_file"]?.jsonPrimitive?.longOrNull ?: 0L
                 val pv = (o["preview_url"]?.jsonPrimitive?.contentOrNull ?: "").replace('\t', ' ')
-                out.append(id).append('\t').append(title).append('\t').append(tu).append('\t').append(sz).append('\t').append(hc).append('\t').append(pv).append('\n')
+                val sd = (o["short_description"]?.jsonPrimitive?.contentOrNull ?: "").replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
+                val tagsArr = o["tags"]?.jsonArray
+                val tg = if (tagsArr == null) "" else tagsArr.joinToString(",") { it.jsonObject["tag"]?.jsonPrimitive?.contentOrNull ?: "" }
+                out.append(id).append('\t').append(title).append('\t').append(tu).append('\t').append(sz).append('\t').append(hc).append('\t').append(pv).append('\t').append(sd).append('\t').append(tg).append('\n')
             }
             out.toString()
         } catch (e: Throwable) {

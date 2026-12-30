@@ -8713,6 +8713,52 @@ public final class LauncherActivity extends Activity
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             tlp.leftMargin = dp(8);
             top.addView(wtitle, tlp);
+            final android.view.View qbtn = new android.view.View(this)
+            {
+                @Override
+                protected void onDraw(android.graphics.Canvas canvas)
+                {
+                    float w = getWidth();
+                    float h = getHeight();
+                    if (w < 2f || h < 2f)
+                    {
+                        return;
+                    }
+                    android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                    android.graphics.RectF rf = new android.graphics.RectF(1f, 1f, w - 1f, h - 1f);
+                    p.setShader(new android.graphics.LinearGradient(0f, h, w, 0f, new int[] { 0xFF6B4A1B, 0xFFC79E4E, 0xFFF0DCA4 }, new float[] { 0f, 0.5f, 1f }, android.graphics.Shader.TileMode.CLAMP));
+                    canvas.drawRoundRect(rf, dp(6), dp(6), p);
+                    p.setShader(null);
+                    p.setStyle(android.graphics.Paint.Style.STROKE);
+                    p.setStrokeWidth(1.5f);
+                    p.setColor(0xFF3A2B16);
+                    canvas.drawRoundRect(rf, dp(6), dp(6), p);
+                    p.setStyle(android.graphics.Paint.Style.FILL);
+                    p.setColor(0xFF241C10);
+                    float cx = w * 0.5f;
+                    android.graphics.Path arrow = new android.graphics.Path();
+                    arrow.moveTo(cx - w * 0.12f, h * 0.16f);
+                    arrow.lineTo(cx + w * 0.12f, h * 0.16f);
+                    arrow.lineTo(cx + w * 0.12f, h * 0.42f);
+                    arrow.lineTo(cx + w * 0.26f, h * 0.42f);
+                    arrow.lineTo(cx, h * 0.72f);
+                    arrow.lineTo(cx - w * 0.26f, h * 0.42f);
+                    arrow.lineTo(cx - w * 0.12f, h * 0.42f);
+                    arrow.close();
+                    canvas.drawPath(arrow, p);
+                }
+            };
+            qbtn.setOnClickListener(new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    showWorkshopQueue();
+                }
+            });
+            LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(dp(40), dp(34));
+            qlp.rightMargin = dp(6);
+            top.addView(qbtn, qlp);
             top.addView(btnSmall("设置", new View.OnClickListener()
             {
                 @Override
@@ -8922,6 +8968,14 @@ public final class LauncherActivity extends Activity
                         String upd = updated > 0 ? new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date(updated * 1000L)) : "未知";
                         wsDetail.addView(tv(title == null ? ("工坊 " + id) : title, 18, C_TEXT, true));
                         wsDetail.addView(tv("#" + id, 11, C_MUTED, false));
+                        TextView vp0 = wsVersionPill(wsTagsOfJson(r));
+                        if (vp0 != null)
+                        {
+                            LinearLayout vpRow = row();
+                            vpRow.setPadding(0, dp(4), 0, 0);
+                            vpRow.addView(vp0);
+                            wsDetail.addView(vpRow);
+                        }
                         StringBuilder sb = new StringBuilder();
                         sb.append("大小 ").append(wsSizeText(size)).append(" · 更新 ").append(upd);
                         sb.append(" · ").append(cached > 0 ? "UGC 清单" : "file_url");
@@ -8952,7 +9006,8 @@ public final class LauncherActivity extends Activity
                         String sdesc = jsonString(r, "short_description");
                         if (sdesc != null && sdesc.length() > 0)
                         {
-                            String sd = wsUnescape(sdesc);
+                            final String sdFull = wsUnescape(sdesc);
+                            String sd = sdFull;
                             if (sd.length() > 600)
                             {
                                 sd = sd.substring(0, 600) + "…";
@@ -8960,6 +9015,55 @@ public final class LauncherActivity extends Activity
                             TextView desc = tv(sd, 12, C_TEXT, false);
                             desc.setPadding(0, dp(4), 0, dp(8));
                             wsDetail.addView(desc);
+                            final TextView transTv = tv("", 12, C_TEXT, false);
+                            transTv.setPadding(0, 0, 0, dp(8));
+                            transTv.setVisibility(View.GONE);
+                            wsDetail.addView(transTv);
+                            TextView trBtn = btnBox("翻译简介（AI）", new View.OnClickListener()
+                            {
+                                @Override
+                                public void onClick(View v)
+                                {
+                                    JSONArray msgs = new JSONArray();
+                                    try
+                                    {
+                                        JSONObject m = new JSONObject();
+                                        m.put("role", "user");
+                                        String body = sdFull.length() > 3000 ? sdFull.substring(0, 3000) : sdFull;
+                                        m.put("content", "把下面这段 RimWorld 模组简介翻译成简体中文，保留原有格式，只输出译文：\n\n" + body);
+                                        msgs.put(m);
+                                    }
+                                    catch (Exception ignored)
+                                    {
+                                    }
+                                    aiCall(msgs, "翻译简介", false, new AiCb()
+                                    {
+                                        @Override
+                                        public void ok(final String content)
+                                        {
+                                            runOnUiThread(new Runnable()
+                                            {
+                                                @Override
+                                                public void run()
+                                                {
+                                                    if (content != null && content.trim().length() > 0)
+                                                    {
+                                                        transTv.setText(content.trim());
+                                                        transTv.setVisibility(View.VISIBLE);
+                                                    }
+                                                    else
+                                                    {
+                                                        toast("AI 没有返回内容");
+                                                    }
+                                                }
+                                            });
+                                        }
+                                    });
+                                }
+                            });
+                            LinearLayout.LayoutParams trlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
+                            trlp.topMargin = dp(2);
+                            wsDetail.addView(trBtn, trlp);
                         }
                         final String dTitle = title == null ? ("工坊 " + id) : title;
                         wsDetail.addView(btnPrimary("加入下载 / 更新 #" + id, new View.OnClickListener()
@@ -8992,6 +9096,100 @@ public final class LauncherActivity extends Activity
                 });
             }
         }).start();
+    }
+
+    private static String wsTagsOfJson(String json)
+    {
+        StringBuilder sb = new StringBuilder();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"tag\"\\s*:\\s*\"([^\"]+)\"").matcher(json);
+        while (m.find())
+        {
+            if (sb.length() > 0)
+            {
+                sb.append(",");
+            }
+            sb.append(m.group(1));
+        }
+        return sb.toString();
+    }
+
+    private TextView wsVersionPill(String tags)
+    {
+        if (tags == null || tags.length() == 0)
+        {
+            return null;
+        }
+        double best = -1;
+        for (String t : tags.split(","))
+        {
+            String s = t.trim();
+            if (!s.matches("[0-9]\\.[0-9]+"))
+            {
+                continue;
+            }
+            try
+            {
+                double v = Double.parseDouble(s);
+                if (v > best)
+                {
+                    best = v;
+                }
+            }
+            catch (Exception e)
+            {
+            }
+        }
+        if (best < 0)
+        {
+            return null;
+        }
+        String label;
+        int color;
+        if (best >= 1.699)
+        {
+            label = "1.7";
+            color = 0xFF7FD1A0;
+        }
+        else if (best >= 1.599)
+        {
+            label = "1.6";
+            color = 0xFFD8A93F;
+        }
+        else
+        {
+            label = String.format(Locale.US, "%.1f", best);
+            color = 0xFFC0473E;
+        }
+        TextView p = pillText(label, C_CARD2, color, C_LINE2, 4);
+        p.setTextSize(10);
+        p.setPadding(dp(6), dp(2), dp(6), dp(2));
+        return p;
+    }
+
+    private void showWorkshopQueue()
+    {
+        if (wsQueue.isEmpty())
+        {
+            toast("下载队列是空的");
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < wsQueue.size(); i++)
+        {
+            String[] q = wsQueue.get(i);
+            sb.append(i + 1).append(". ").append(q[2]).append(" — ").append(q[1]).append("  #").append(q[0]).append("\n");
+        }
+        new AlertDialog.Builder(this).setTitle("下载队列（" + wsQueue.size() + "）").setMessage(sb.toString())
+            .setPositiveButton("清掉完成的", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    wsQueueClearDone();
+                }
+            })
+            .setNegativeButton("关闭", null)
+            .show();
     }
 
     private void wsLoadThumb(final android.widget.ImageView iv, final String url)
@@ -9275,7 +9473,7 @@ public final class LauncherActivity extends Activity
                             String[] dp2 = ds.split("\t", -1);
                             if (dp2.length >= 4)
                             {
-                                info.put(dp2[0], new String[] { dp2[2], dp2[3], dp2.length >= 6 ? dp2[5] : "" });
+                                info.put(dp2[0], new String[] { dp2[2], dp2[3], dp2.length >= 6 ? dp2[5] : "", dp2.length >= 7 ? dp2[6] : "", dp2.length >= 8 ? dp2[7] : "" });
                             }
                         }
                         int n = 0;
@@ -9324,8 +9522,25 @@ public final class LauncherActivity extends Activity
                             LinearLayout tcol = new LinearLayout(LauncherActivity.this);
                             tcol.setOrientation(LinearLayout.VERTICAL);
                             tcol.setPadding(dp(8), 0, 0, 0);
-                            tcol.addView(tv(title + "  #" + id, 13, C_TEXT, true));
+                            LinearLayout tTitleRow = row();
+                            tTitleRow.addView(tv(title + "  #" + id, 13, C_TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                            String[] infT = info.get(id);
+                            TextView tPill = wsVersionPill(infT != null && infT.length > 4 ? infT[4] : "");
+                            if (tPill != null)
+                            {
+                                tTitleRow.addView(tPill);
+                            }
+                            tcol.addView(tTitleRow);
                             tcol.addView(tv(extra.trim().length() == 0 ? ("#" + id) : extra.trim(), 11, C_MUTED, false));
+                            String sdescRow = infT != null && infT.length > 3 ? infT[3] : "";
+                            if (sdescRow.length() > 0)
+                            {
+                                if (sdescRow.length() > 64)
+                                {
+                                    sdescRow = sdescRow.substring(0, 64) + "…";
+                                }
+                                tcol.addView(tv(sdescRow, 11, C_MUTED, false));
+                            }
                             rowBox.addView(tcol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                             rowBox.setOnClickListener(new View.OnClickListener()
                             {
@@ -9605,7 +9820,7 @@ public final class LauncherActivity extends Activity
                                     String[] dp2 = ds.split("\t", -1);
                                     if (dp2.length >= 4)
                                     {
-                                        info.put(dp2[0], new String[] { dp2[2], dp2[3], dp2.length >= 6 ? dp2[5] : "" });
+                                        info.put(dp2[0], new String[] { dp2[2], dp2[3], dp2.length >= 6 ? dp2[5] : "", dp2.length >= 7 ? dp2[6] : "", dp2.length >= 8 ? dp2[7] : "" });
                                     }
                                 }
                                 int n = 0;
