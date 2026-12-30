@@ -59,6 +59,7 @@ namespace PortMobile
 
         // Opacity multiplier for the fill (1 = unchanged); set by the batch key settings.
         public float alpha = 1f;
+        public bool batchExcluded; // 不参与按键统一设置（单独调）
 
         // Snapshot taken when the control is created; "restore default" uses it.
         public string defLabel = "";
@@ -354,6 +355,7 @@ namespace PortMobile
             Scribe_Values.Look(ref borderMode, "borderMode", 0);
             Scribe_Values.Look(ref borderStyle, "borderStyle", "");
             Scribe_Values.Look(ref alpha, "alpha", 1f);
+            Scribe_Values.Look(ref batchExcluded, "batchExcluded", false);
             Scribe_Values.Look(ref defBorderOn, "defBorderOn", false);
             Scribe_Values.Look(ref defBorderW, "defBorderW", 2f);
             Scribe_Values.Look(ref defBorderR, "defBorderR", 255f);

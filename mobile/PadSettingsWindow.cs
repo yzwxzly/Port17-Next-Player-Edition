@@ -322,6 +322,7 @@ namespace PortMobile
             // 按键统一设置: every control's size, shape, default ring and opacity in one place.
             list.Gap(6f);
             list.Label(PadText.T("VPKeyBatch"));
+            list.Label(PadText.T("VPBatchNote"));
             if (!batchInit)
             {
                 batchInit = true;
@@ -374,7 +375,7 @@ namespace PortMobile
                     PadControl c = cs[idx];
                     Rect b = new Rect(r.x + k * 170f, r.y, 162f, 26f);
                     if (idx == sel) Widgets.DrawBoxSolid(b, new Color(0.25f, 0.5f, 0.9f, 0.45f));
-                    if (Widgets.ButtonText(b, (idx + 1) + ". " + (c == null ? "?" : c.ListText)))
+                    if (Widgets.ButtonText(b, (idx + 1) + ". " + (c == null ? "?" : c.ListText) + (c != null && c.batchExcluded ? " [×]" : "")))
                     {
                         sel = idx;
                         pickingKey = false;
@@ -409,6 +410,8 @@ namespace PortMobile
             Widgets.Label(new Rect(nr.x, nr.y + 4f, 110f, 24f), PadText.T("VPName"));
             cur.label = Widgets.TextField(new Rect(nr.x + 115f, nr.y + 2f, 200f, 24f), cur.label);
             Widgets.Label(new Rect(nr.x + 325f, nr.y + 4f, 200f, 24f), cur.KindName);
+
+            Widgets.CheckboxLabeled(CheckRect(list, PadText.T("VPBatchExclude"), 24f), PadText.T("VPBatchExclude"), ref cur.batchExcluded);
 
             Rect lr = list.GetRect(28f);
             if (Widgets.ButtonText(new Rect(lr.x, lr.y + 2f, 170f, 24f),
@@ -629,6 +632,7 @@ namespace PortMobile
             {
                 PadControl c = s.controls[i];
                 if (c == null) continue;
+                if (c.batchExcluded) continue;
                 if (what == 0) c.scale = scale;
                 else if (what == 1) c.style = style;
                 else if (what == 2) c.alpha = alpha;
@@ -655,6 +659,7 @@ namespace PortMobile
             {
                 PadControl c = s.controls[i];
                 if (c == null) continue;
+                if (c.batchExcluded) continue;
                 c.borderMode = mode;
                 c.borderStyle = mode == 2 ? style : "";
             }
