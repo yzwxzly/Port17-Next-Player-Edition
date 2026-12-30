@@ -211,8 +211,10 @@ public final class LauncherActivity extends Activity
     private String wsLastQuery = "";
     private int wsLastPage = 1;
     private TextView wsQueueView;
+    private AlertDialog wsSettingsDlg;
+    private AlertDialog wsQueueDlg;
     private final List<String[]> wsQueue = new ArrayList<String[]>();
-    private boolean wsQueueRunning;
+    private int wsQueueActive;
     private boolean landCompact; // 横屏时页面整体缩紧一档（左栏导航 + 内容限宽）
     private boolean landTwoCol;  // 横屏（左栏导航）布局：后面的重新渲染也按两栏走
     private static final float LAND_SCALE = 0.85f;
@@ -8734,26 +8736,31 @@ public final class LauncherActivity extends Activity
                     {
                         return;
                     }
+                    float cx = w * 0.5f;
+                    float cy = h * 0.5f;
+                    float r = Math.min(w, h) * 0.5f - 1f;
                     android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                    android.graphics.RectF rf = new android.graphics.RectF(1f, 1f, w - 1f, h - 1f);
-                    p.setShader(new android.graphics.LinearGradient(0f, h, w, 0f, new int[] { 0xFF6B4A1B, 0xFFC79E4E, 0xFFF0DCA4 }, new float[] { 0f, 0.5f, 1f }, android.graphics.Shader.TileMode.CLAMP));
-                    canvas.drawRoundRect(rf, dp(6), dp(6), p);
+                    p.setShader(new android.graphics.LinearGradient(cx - r, cy + r, cx + r, cy - r, new int[] { 0xFF4A3410, 0xFF8A682E, 0xFFC29A50, 0xFFF2DFAE }, new float[] { 0f, 0.4f, 0.75f, 1f }, android.graphics.Shader.TileMode.CLAMP));
+                    canvas.drawCircle(cx, cy, r, p);
                     p.setShader(null);
                     p.setStyle(android.graphics.Paint.Style.STROKE);
-                    p.setStrokeWidth(1.5f);
-                    p.setColor(0xFF3A2B16);
-                    canvas.drawRoundRect(rf, dp(6), dp(6), p);
+                    p.setStrokeWidth(2f);
+                    p.setColor(0xFF2E210C);
+                    canvas.drawCircle(cx, cy, r, p);
+                    p.setStrokeWidth(1f);
+                    p.setColor(0x66FFF3CC);
+                    canvas.drawCircle(cx, cy, r - 3f, p);
                     p.setStyle(android.graphics.Paint.Style.FILL);
-                    p.setColor(0xFF241C10);
-                    float cx = w * 0.5f;
+                    p.setColor(0xFF2A1E0B);
+                    float s = r * 0.5f;
                     android.graphics.Path arrow = new android.graphics.Path();
-                    arrow.moveTo(cx - w * 0.12f, h * 0.16f);
-                    arrow.lineTo(cx + w * 0.12f, h * 0.16f);
-                    arrow.lineTo(cx + w * 0.12f, h * 0.42f);
-                    arrow.lineTo(cx + w * 0.26f, h * 0.42f);
-                    arrow.lineTo(cx, h * 0.72f);
-                    arrow.lineTo(cx - w * 0.26f, h * 0.42f);
-                    arrow.lineTo(cx - w * 0.12f, h * 0.42f);
+                    arrow.moveTo(cx - s * 0.24f, cy - s * 0.62f);
+                    arrow.lineTo(cx + s * 0.24f, cy - s * 0.62f);
+                    arrow.lineTo(cx + s * 0.24f, cy - s * 0.05f);
+                    arrow.lineTo(cx + s * 0.56f, cy - s * 0.05f);
+                    arrow.lineTo(cx, cy + s * 0.72f);
+                    arrow.lineTo(cx - s * 0.56f, cy - s * 0.05f);
+                    arrow.lineTo(cx - s * 0.24f, cy - s * 0.05f);
                     arrow.close();
                     canvas.drawPath(arrow, p);
                 }
@@ -8766,7 +8773,7 @@ public final class LauncherActivity extends Activity
                     showWorkshopQueue();
                 }
             });
-            LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(dp(40), dp(34));
+            LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(dp(38), dp(38));
             qlp.rightMargin = dp(6);
             top.addView(qbtn, qlp);
             top.addView(btnSmall("设置", new View.OnClickListener()
@@ -9044,58 +9051,16 @@ public final class LauncherActivity extends Activity
                                     transTv.setVisibility(View.VISIBLE);
                                 }
                             }
+                            if (transTv.getVisibility() != View.VISIBLE && getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("wsAutoTranslate", false))
+                            {
+                                wsTranslateDesc(id, sdFull, transTv, keepDesc);
+                            }
                             TextView trBtn = btnBox("翻译简介（AI）", new View.OnClickListener()
                             {
                                 @Override
                                 public void onClick(View v)
                                 {
-                                    JSONArray msgs = new JSONArray();
-                                    try
-                                    {
-                                        JSONObject m = new JSONObject();
-                                        m.put("role", "user");
-                                        String body = sdFull.length() > 3000 ? sdFull.substring(0, 3000) : sdFull;
-                                        m.put("content", "把下面这段 RimWorld 模组简介翻译成简体中文，保留原有格式，只输出译文：\n\n" + body);
-                                        msgs.put(m);
-                                    }
-                                    catch (Exception ignored)
-                                    {
-                                    }
-                                    aiCall(msgs, "翻译简介", false, new AiCb()
-                                    {
-                                        @Override
-                                        public void ok(final String content)
-                                        {
-                                            runOnUiThread(new Runnable()
-                                            {
-                                                @Override
-                                                public void run()
-                                                {
-                                                    if (content != null && content.trim().length() > 0)
-                                                    {
-                                                        String tr = content.trim();
-                                                        if (keepDesc)
-                                                        {
-                                                            try
-                                                            {
-                                                                new File(game, "wsdesc").mkdirs();
-                                                                write(new File(game, "wsdesc/" + id + ".txt"), tr);
-                                                            }
-                                                            catch (Throwable ignored)
-                                                            {
-                                                            }
-                                                        }
-                                                        transTv.setText(tr);
-                                                        transTv.setVisibility(View.VISIBLE);
-                                                    }
-                                                    else
-                                                    {
-                                                        toast("AI 没有返回内容");
-                                                    }
-                                                }
-                                            });
-                                        }
-                                    });
+                                    wsTranslateDesc(id, sdFull, transTv, keepDesc);
                                 }
                             });
                             LinearLayout.LayoutParams trlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
@@ -9205,28 +9170,133 @@ public final class LauncherActivity extends Activity
 
     private void showWorkshopQueue()
     {
-        if (wsQueue.isEmpty())
+        final SharedPreferences sp = getSharedPreferences("launcher", MODE_PRIVATE);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(10), dp(14), dp(6));
+        box.addView(tv("并发下载数量（同时下载几个模组）", 12, C_GOLD, true));
+        LinearLayout crow = row();
+        final int[] concVals = { 1, 2, 3 };
+        final TextView[] concChips = new TextView[3];
+        for (int i = 0; i < 3; i++)
         {
-            toast("下载队列是空的");
-            return;
-        }
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < wsQueue.size(); i++)
-        {
-            String[] q = wsQueue.get(i);
-            sb.append(i + 1).append(". ").append(q[2]).append(" — ").append(q[1]).append("  #").append(q[0]).append("\n");
-        }
-        new AlertDialog.Builder(this).setTitle("下载队列（" + wsQueue.size() + "）").setMessage(sb.toString())
-            .setPositiveButton("清掉完成的", new DialogInterface.OnClickListener()
+            final int cv = concVals[i];
+            concChips[i] = chip("并发 " + cv, new View.OnClickListener()
             {
                 @Override
-                public void onClick(DialogInterface d, int w)
+                public void onClick(View v)
                 {
-                    wsQueueClearDone();
+                    sp.edit().putInt("wsConcurrency", cv).apply();
+                    for (int k = 0; k < concChips.length; k++)
+                    {
+                        styleChip(concChips[k], concVals[k] == cv);
+                    }
+                    wsQueueTick();
+                    toast("并发下载数量：" + cv);
                 }
-            })
-            .setNegativeButton("关闭", null)
-            .show();
+            });
+            styleChip(concChips[i], wsQueueConcurrency() == cv);
+            crow.addView(concChips[i]);
+        }
+        box.addView(crow);
+        box.addView(tv("并发 >1 时同时下载多个模组；参考项目并发不太稳定，卡住时可以改回 1。", 11, C_MUTED, false));
+        final TextView qlist = tv("", 12, C_TEXT, false);
+        qlist.setPadding(0, dp(8), 0, dp(4));
+        box.addView(qlist);
+        final Runnable fill = new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                if (wsQueue.isEmpty())
+                {
+                    qlist.setText("队列为空。在模组详情里点「加入下载 / 更新」就会出现在这里。");
+                    return;
+                }
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < wsQueue.size(); i++)
+                {
+                    String[] q = wsQueue.get(i);
+                    sb.append(i + 1).append(". [").append(q[2]).append("] ").append(q[1]).append("  #").append(q[0]).append("\n");
+                }
+                qlist.setText(sb.toString().trim());
+            }
+        };
+        fill.run();
+        box.addView(btnBox("清掉已完成 / 失败的", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                wsQueueClearDone();
+                fill.run();
+            }
+        }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)));
+        box.addView(btnBox("关闭", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                if (wsQueueDlg != null)
+                {
+                    wsQueueDlg.dismiss();
+                }
+            }
+        }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)));
+        box.addView(tv("关闭这个窗口不影响下载；队列还会继续在后台跑。", 11, C_MUTED, false));
+        wsQueueDlg = new AlertDialog.Builder(this).setTitle("下载队列（" + wsQueue.size() + "）").setView(box).create();
+        wsQueueDlg.show();
+    }
+
+    private void wsTranslateDesc(final String id, final String sdFull, final TextView transTv, final boolean keepDesc)
+    {
+        JSONArray msgs = new JSONArray();
+        try
+        {
+            JSONObject m = new JSONObject();
+            m.put("role", "user");
+            String body = sdFull.length() > 3000 ? sdFull.substring(0, 3000) : sdFull;
+            m.put("content", "把下面这段 RimWorld 模组简介翻译成简体中文，保留原有格式，只输出译文：\n\n" + body);
+            msgs.put(m);
+        }
+        catch (Exception ignored)
+        {
+        }
+        aiCall(msgs, "翻译简介", false, new AiCb()
+        {
+            @Override
+            public void ok(final String content)
+            {
+                runOnUiThread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        if (content != null && content.trim().length() > 0)
+                        {
+                            String tr = content.trim();
+                            if (keepDesc)
+                            {
+                                try
+                                {
+                                    new File(game, "wsdesc").mkdirs();
+                                    write(new File(game, "wsdesc/" + id + ".txt"), tr);
+                                }
+                                catch (Throwable ignored)
+                                {
+                                }
+                            }
+                            transTv.setText(tr);
+                            transTv.setVisibility(View.VISIBLE);
+                        }
+                        else
+                        {
+                            toast("AI 没有返回内容");
+                        }
+                    }
+                });
+            }
+        });
     }
 
     private void wsLoadThumb(final android.widget.ImageView iv, final String url)
@@ -9272,18 +9342,125 @@ public final class LauncherActivity extends Activity
         wsQueue.add(new String[] { id, title == null ? ("工坊 " + id) : title, "等待下载" });
         wsQueueRefresh();
         toast("已加入下载队列");
-        if (!wsQueueRunning)
+        wsQueueTick();
+    }
+
+    private int wsQueueConcurrency()
+    {
+        int c = getSharedPreferences("launcher", MODE_PRIVATE).getInt("wsConcurrency", 1);
+        if (c < 1)
         {
-            wsQueueRunning = true;
+            c = 1;
+        }
+        if (c > 3)
+        {
+            c = 3;
+        }
+        return c;
+    }
+
+    private void wsQueueTick()
+    {
+        int conc = wsQueueConcurrency();
+        for (int i = 0; i < 8; i++)
+        {
+            if (wsQueueActive >= conc)
+            {
+                break;
+            }
+            final String[] t = pickQueuedTask();
+            if (t == null)
+            {
+                break;
+            }
+            t[2] = "下载中…";
+            wsQueueActive++;
+            wsQueueRefresh();
             new Thread(new Runnable()
             {
                 @Override
                 public void run()
                 {
-                    wsQueueRun();
+                    wsQueueStartTask(t);
                 }
             }).start();
         }
+    }
+
+    private void wsQueueStartTask(final String[] t)
+    {
+        final String id = t[0];
+        final File out = new File(game, ".wsdl/" + id);
+        wsDeleteTree(out);
+        out.mkdirs();
+        final long[] last = new long[] { 0 };
+        try
+        {
+            port17.workshop.Bridge.download(294100L, Long.parseLong(id), out.getAbsolutePath(), new port17.workshop.WsCallback()
+            {
+                @Override
+                public void onState(String state)
+                {
+                }
+
+                @Override
+                public void onProgress(long written, long total)
+                {
+                    long now = System.currentTimeMillis();
+                    if (now - last[0] > 500)
+                    {
+                        last[0] = now;
+                        t[2] = "下载中 " + wsSizeText(written) + (total > 0 ? (" / " + wsSizeText(total)) : "");
+                        wsQueueRefreshUi();
+                    }
+                }
+
+                @Override
+                public void onLog(String line)
+                {
+                }
+
+                @Override
+                public void onDone(boolean ok, String message)
+                {
+                    if (ok)
+                    {
+                        File target = workshopFolderFor(id);
+                        if (target == null)
+                        {
+                            target = new File(game, "Mods/" + id);
+                        }
+                        installWorkshopFolder(out, target);
+                        t[2] = "完成";
+                    }
+                    else
+                    {
+                        wsDeleteTree(out);
+                        t[2] = "失败：" + message;
+                    }
+                }
+            });
+        }
+        catch (Throwable e)
+        {
+            wsDeleteTree(out);
+            t[2] = "失败：" + e.getMessage();
+        }
+        wsQueueActive--;
+        if (wsQueueActive < 0)
+        {
+            wsQueueActive = 0;
+        }
+        runOnUiThread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                wsQueueRefresh();
+                wsQueueTick();
+                loadAsync();
+            }
+        });
     }
 
     private void wsQueueRefreshUi()
@@ -9331,80 +9508,6 @@ public final class LauncherActivity extends Activity
             }
         }
         wsQueueRefresh();
-    }
-
-    private void wsQueueRun()
-    {
-        while (true)
-        {
-            final String[] t = pickQueuedTask();
-            if (t == null)
-            {
-                break;
-            }
-            final String id = t[0];
-            t[2] = "下载中…";
-            wsQueueRefreshUi();
-            final File out = new File(game, ".wsdl/" + id);
-            wsDeleteTree(out);
-            out.mkdirs();
-            final long[] last = new long[] { 0 };
-            port17.workshop.Bridge.download(294100L, Long.parseLong(id), out.getAbsolutePath(), new port17.workshop.WsCallback()
-            {
-                @Override
-                public void onState(String state)
-                {
-                }
-
-                @Override
-                public void onProgress(long written, long total)
-                {
-                    long now = System.currentTimeMillis();
-                    if (now - last[0] > 500)
-                    {
-                        last[0] = now;
-                        t[2] = "下载中 " + wsSizeText(written) + (total > 0 ? (" / " + wsSizeText(total)) : "");
-                        wsQueueRefreshUi();
-                    }
-                }
-
-                @Override
-                public void onLog(String line)
-                {
-                }
-
-                @Override
-                public void onDone(boolean ok, String message)
-                {
-                    if (ok)
-                    {
-                        File target = workshopFolderFor(id);
-                        if (target == null)
-                        {
-                            target = new File(game, "Mods/" + id);
-                        }
-                        installWorkshopFolder(out, target);
-                        t[2] = "完成";
-                    }
-                    else
-                    {
-                        wsDeleteTree(out);
-                        t[2] = "失败：" + message;
-                    }
-                }
-            });
-            wsQueueRefreshUi();
-        }
-        wsQueueRunning = false;
-        runOnUiThread(new Runnable()
-        {
-            @Override
-            public void run()
-            {
-                wsQueueRefresh();
-                loadAsync();
-            }
-        });
     }
 
     private String[] pickQueuedTask()
@@ -9835,8 +9938,12 @@ public final class LauncherActivity extends Activity
         SharedPreferences sp = getSharedPreferences("launcher", MODE_PRIVATE);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(14), dp(10), dp(14), dp(4));
-        box.addView(tv("HTTP 代理（本地加速器/代理的 HTTP 端口；全局 VPN 模式不用填）", 12, C_GOLD, true));
+        box.setPadding(dp(6), dp(4), dp(6), dp(4));
+
+        LinearLayout c1 = card();
+        c1.setPadding(dp(10), dp(8), dp(10), dp(8));
+        c1.addView(tv("HTTP 代理", 13, C_GOLD, true));
+        c1.addView(tv("本地加速器/代理的 HTTP 端口；全局 VPN 模式不用填", 11, C_MUTED, false));
         final EditText host = new EditText(this);
         host.setHint("代理主机，如 127.0.0.1（留空 = 不用）");
         host.setSingleLine(true);
@@ -9846,7 +9953,9 @@ public final class LauncherActivity extends Activity
         host.setBackground(frame(C_CARD2, C_LINE, 4, false));
         host.setPadding(dp(10), 0, dp(10), 0);
         host.setText(sp.getString("wsProxyHost", ""));
-        box.addView(host, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+        hlp.topMargin = dp(6);
+        c1.addView(host, hlp);
         final EditText port = new EditText(this);
         port.setHint("端口，如 7890");
         port.setSingleLine(true);
@@ -9856,36 +9965,50 @@ public final class LauncherActivity extends Activity
         port.setBackground(frame(C_CARD2, C_LINE, 4, false));
         port.setPadding(dp(10), 0, dp(10), 0);
         port.setText(String.valueOf(sp.getInt("wsProxyPort", 7890)));
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
         plp.topMargin = dp(6);
-        box.addView(port, plp);
-        box.addView(tv("说明：我们的工坊搜索/下载走 HTTPS（api.steampowered.com、steamcommunity.com、Steam CM），如果加速器是本地 HTTP 代理模式就填这里；系统级 VPN 模式则不需要。", 11, C_MUTED, false));
+        c1.addView(port, plp);
+        c1.addView(tv("工坊的搜索/详情/下载走 HTTPS（api.steampowered.com、steamcommunity.com、Steam CM），填了代理后都走它。", 11, C_MUTED, false));
+        box.addView(c1);
+
+        LinearLayout c2 = card();
+        c2.setPadding(dp(10), dp(8), dp(10), dp(8));
+        c2.addView(tv("模组简介译文", 13, C_GOLD, true));
         final android.widget.CheckBox keepBox = new android.widget.CheckBox(this);
-        keepBox.setText("保留简介的 AI 译文（关闭并保存 = 清除所有简介译文）");
+        keepBox.setText("保留简介的 AI 译文（关闭并保存会先询问，确认后清除全部）");
         keepBox.setTextSize(12);
         keepBox.setTextColor(C_TEXT);
-        keepBox.setChecked(sp.getBoolean("wsKeepDesc", true));
-        LinearLayout.LayoutParams kbp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        kbp.topMargin = dp(8);
-        box.addView(keepBox, kbp);
-        TextView accLbl = tv("Steam 账号：" + (sp.getString("wsSteamRefresh", "").length() > 0 ? ("已登录 " + sp.getString("wsSteamName", "")) : "未登录（匿名浏览/下载）"), 12, C_GOLD, true);
-        accLbl.setPadding(0, dp(8), 0, 0);
-        box.addView(accLbl);
-        LinearLayout.LayoutParams loglp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
-        loglp.topMargin = dp(6);
-        box.addView(btnBox("登录 / 切换 Steam 账号…", new View.OnClickListener()
+        final boolean keepWas = sp.getBoolean("wsKeepDesc", true);
+        keepBox.setChecked(keepWas);
+        c2.addView(keepBox);
+        final android.widget.CheckBox autoBox = new android.widget.CheckBox(this);
+        autoBox.setText("打开模组详情时自动翻译简介（用 AI 页配置的接口）");
+        autoBox.setTextSize(12);
+        autoBox.setTextColor(C_TEXT);
+        autoBox.setChecked(sp.getBoolean("wsAutoTranslate", false));
+        c2.addView(autoBox);
+        box.addView(c2);
+
+        LinearLayout c3 = card();
+        c3.setPadding(dp(10), dp(8), dp(10), dp(8));
+        c3.addView(tv("Steam 账号", 13, C_GOLD, true));
+        boolean logged = sp.getString("wsSteamRefresh", "").length() > 0;
+        c3.addView(tv(logged ? ("已登录：" + sp.getString("wsSteamName", "")) : "未登录（匿名浏览/下载）", 12, C_TEXT, false));
+        LinearLayout.LayoutParams lg1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+        lg1.topMargin = dp(6);
+        c3.addView(btnBox("登录 / 切换 Steam 账号…", new View.OnClickListener()
         {
             @Override
             public void onClick(View v)
             {
                 showWsLoginDialog();
             }
-        }), loglp);
-        if (sp.getString("wsSteamRefresh", "").length() > 0)
+        }), lg1);
+        if (logged)
         {
-            LinearLayout.LayoutParams outlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
-            outlp.topMargin = dp(6);
-            box.addView(btnBox("退出登录", new View.OnClickListener()
+            LinearLayout.LayoutParams lg2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
+            lg2.topMargin = dp(6);
+            c3.addView(btnBox("退出登录", new View.OnClickListener()
             {
                 @Override
                 public void onClick(View v)
@@ -9894,50 +10017,99 @@ public final class LauncherActivity extends Activity
                     port17.workshop.Bridge.logout();
                     toast("已退出 Steam 登录");
                 }
-            }), outlp);
+            }), lg2);
         }
-        new AlertDialog.Builder(this)
-            .setTitle("创意工坊设置")
-            .setView(box)
-            .setNegativeButton("不用代理", new DialogInterface.OnClickListener()
+        box.addView(c3);
+
+        LinearLayout brow = row();
+        brow.setPadding(0, dp(8), 0, dp(4));
+        brow.addView(btnBox("取消", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
             {
-                @Override
-                public void onClick(DialogInterface d, int w)
+                if (wsSettingsDlg != null)
                 {
-                    sp.edit().putString("wsProxyHost", "").putInt("wsProxyPort", 0).putBoolean("wsKeepDesc", keepBox.isChecked()).apply();
-                    if (!keepBox.isChecked())
-                    {
-                        deleteDescTranslations();
-                    }
-                    applyWorkshopProxy();
-                    toast("已清除代理");
+                    wsSettingsDlg.dismiss();
                 }
-            })
-            .setPositiveButton("保存", new DialogInterface.OnClickListener()
+            }
+        }), new LinearLayout.LayoutParams(0, dp(40), 1f));
+        LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        b2.leftMargin = dp(6);
+        brow.addView(btnPrimary("保存", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
             {
-                @Override
-                public void onClick(DialogInterface d, int w)
+                int pvTmp = 0;
+                try
                 {
-                    int pv = 0;
-                    try
-                    {
-                        pv = Integer.parseInt(port.getText().toString().trim());
-                    }
-                    catch (Exception e)
-                    {
-                        pv = 0;
-                    }
-                    sp.edit().putString("wsProxyHost", host.getText().toString().trim()).putInt("wsProxyPort", pv).putBoolean("wsKeepDesc", keepBox.isChecked()).apply();
-                    if (!keepBox.isChecked())
-                    {
-                        deleteDescTranslations();
-                    }
-                    applyWorkshopProxy();
-                    toast(pv > 0 && host.getText().toString().trim().length() > 0 ? "已保存设置" : "已保存（不用代理）");
+                    pvTmp = Integer.parseInt(port.getText().toString().trim());
                 }
-            })
-            .setNeutralButton("取消", null)
-            .show();
+                catch (Exception e)
+                {
+                    pvTmp = 0;
+                }
+                final int pv = pvTmp;
+                final String h = host.getText().toString().trim();
+                final boolean keepNow = keepBox.isChecked();
+                final boolean autoNow = autoBox.isChecked();
+                if (keepWas && !keepNow)
+                {
+                    new AlertDialog.Builder(LauncherActivity.this)
+                        .setTitle("关闭保留简介译文？")
+                        .setMessage("关闭后会把已经保存的所有简介 AI 译文全部清除。确定吗？")
+                        .setNegativeButton("取消", new DialogInterface.OnClickListener()
+                        {
+                            @Override
+                            public void onClick(DialogInterface d, int w)
+                            {
+                                keepBox.setChecked(true);
+                            }
+                        })
+                        .setPositiveButton("确定，清除", new DialogInterface.OnClickListener()
+                        {
+                            @Override
+                            public void onClick(DialogInterface d, int w)
+                            {
+                                wsSaveSettings(false, autoNow, h, pv);
+                                if (wsSettingsDlg != null)
+                                {
+                                    wsSettingsDlg.dismiss();
+                                }
+                                toast("已关闭并清除简介译文");
+                            }
+                        })
+                        .show();
+                }
+                else
+                {
+                    wsSaveSettings(keepNow, autoNow, h, pv);
+                    if (wsSettingsDlg != null)
+                    {
+                        wsSettingsDlg.dismiss();
+                    }
+                    toast(h.length() > 0 && pv > 0 ? "已保存设置" : "已保存（不用代理）");
+                }
+            }
+        }), b2);
+        box.addView(brow);
+
+        android.widget.ScrollView sscroll = new android.widget.ScrollView(this);
+        sscroll.addView(box);
+        wsSettingsDlg = new AlertDialog.Builder(this).setTitle("创意工坊设置").setView(sscroll).create();
+        wsSettingsDlg.show();
+    }
+
+    private void wsSaveSettings(boolean keepDesc, boolean autoTrans, String hostStr, int portVal)
+    {
+        SharedPreferences sp = getSharedPreferences("launcher", MODE_PRIVATE);
+        sp.edit().putString("wsProxyHost", hostStr).putInt("wsProxyPort", portVal).putBoolean("wsKeepDesc", keepDesc).putBoolean("wsAutoTranslate", autoTrans).apply();
+        if (!keepDesc)
+        {
+            deleteDescTranslations();
+        }
+        applyWorkshopProxy();
     }
 
     private void openWorkshopDialog()
