@@ -8694,8 +8694,17 @@ public final class LauncherActivity extends Activity
             }
             wsOverlay = new FrameLayout(this);
             wsOverlay.setBackgroundColor(C_BG);
+            wsOverlay.setClickable(true);
+            wsOverlay.setOnClickListener(new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                }
+            });
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);
+            page.setClickable(true);
             page.setPadding(dp(10), dp(8), dp(10), dp(8));
 
             LinearLayout top = row();
@@ -9003,14 +9012,18 @@ public final class LauncherActivity extends Activity
                             wsDetail.addView(picture, plp2);
                             wsLoadThumb(picture, pv);
                         }
-                        String sdesc = jsonString(r, "short_description");
+                        String sdesc = jsonString(r, "description");
+                        if (sdesc == null || sdesc.length() == 0)
+                        {
+                            sdesc = jsonString(r, "short_description");
+                        }
                         if (sdesc != null && sdesc.length() > 0)
                         {
                             final String sdFull = wsUnescape(sdesc);
                             String sd = sdFull;
-                            if (sd.length() > 600)
+                            if (sd.length() > 2500)
                             {
-                                sd = sd.substring(0, 600) + "…";
+                                sd = sd.substring(0, 2500) + "…";
                             }
                             TextView desc = tv(sd, 12, C_TEXT, false);
                             desc.setPadding(0, dp(4), 0, dp(8));
@@ -9019,6 +9032,17 @@ public final class LauncherActivity extends Activity
                             transTv.setPadding(0, 0, 0, dp(8));
                             transTv.setVisibility(View.GONE);
                             wsDetail.addView(transTv);
+                            final boolean keepDesc = getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("wsKeepDesc", true);
+                            File transFile = new File(game, "wsdesc/" + id + ".txt");
+                            if (keepDesc && transFile.isFile())
+                            {
+                                String savedTr = read(transFile);
+                                if (savedTr != null && savedTr.trim().length() > 0)
+                                {
+                                    transTv.setText(savedTr.trim());
+                                    transTv.setVisibility(View.VISIBLE);
+                                }
+                            }
                             TextView trBtn = btnBox("翻译简介（AI）", new View.OnClickListener()
                             {
                                 @Override
@@ -9048,7 +9072,19 @@ public final class LauncherActivity extends Activity
                                                 {
                                                     if (content != null && content.trim().length() > 0)
                                                     {
-                                                        transTv.setText(content.trim());
+                                                        String tr = content.trim();
+                                                        if (keepDesc)
+                                                        {
+                                                            try
+                                                            {
+                                                                new File(game, "wsdesc").mkdirs();
+                                                                write(new File(game, "wsdesc/" + id + ".txt"), tr);
+                                                            }
+                                                            catch (Throwable ignored)
+                                                            {
+                                                            }
+                                                        }
+                                                        transTv.setText(tr);
                                                         transTv.setVisibility(View.VISIBLE);
                                                     }
                                                     else
@@ -9624,6 +9660,14 @@ public final class LauncherActivity extends Activity
         plp.topMargin = dp(6);
         box.addView(port, plp);
         box.addView(tv("说明：我们的工坊搜索/下载走 HTTPS（api.steampowered.com、steamcommunity.com、Steam CM），如果加速器是本地 HTTP 代理模式就填这里；系统级 VPN 模式则不需要。", 11, C_MUTED, false));
+        final android.widget.CheckBox keepBox = new android.widget.CheckBox(this);
+        keepBox.setText("保留简介的 AI 译文（关闭并保存 = 清除所有简介译文）");
+        keepBox.setTextSize(12);
+        keepBox.setTextColor(C_TEXT);
+        keepBox.setChecked(sp.getBoolean("wsKeepDesc", true));
+        LinearLayout.LayoutParams kbp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        kbp.topMargin = dp(8);
+        box.addView(keepBox, kbp);
         new AlertDialog.Builder(this)
             .setTitle("创意工坊设置")
             .setView(box)
@@ -9632,7 +9676,11 @@ public final class LauncherActivity extends Activity
                 @Override
                 public void onClick(DialogInterface d, int w)
                 {
-                    sp.edit().putString("wsProxyHost", "").putInt("wsProxyPort", 0).apply();
+                    sp.edit().putString("wsProxyHost", "").putInt("wsProxyPort", 0).putBoolean("wsKeepDesc", keepBox.isChecked()).apply();
+                    if (!keepBox.isChecked())
+                    {
+                        deleteDescTranslations();
+                    }
                     applyWorkshopProxy();
                     toast("已清除代理");
                 }
@@ -9651,9 +9699,13 @@ public final class LauncherActivity extends Activity
                     {
                         pv = 0;
                     }
-                    sp.edit().putString("wsProxyHost", host.getText().toString().trim()).putInt("wsProxyPort", pv).apply();
+                    sp.edit().putString("wsProxyHost", host.getText().toString().trim()).putInt("wsProxyPort", pv).putBoolean("wsKeepDesc", keepBox.isChecked()).apply();
+                    if (!keepBox.isChecked())
+                    {
+                        deleteDescTranslations();
+                    }
                     applyWorkshopProxy();
-                    toast(pv > 0 && host.getText().toString().trim().length() > 0 ? "已保存代理设置" : "已清除代理");
+                    toast(pv > 0 && host.getText().toString().trim().length() > 0 ? "已保存设置" : "已保存（不用代理）");
                 }
             })
             .setNeutralButton("取消", null)
@@ -10179,6 +10231,28 @@ public final class LauncherActivity extends Activity
                 });
             }
         }).start();
+    }
+
+    private void deleteDescTranslations()
+    {
+        try
+        {
+            File dir = new File(game, "wsdesc");
+            if (dir.isDirectory())
+            {
+                File[] cs = dir.listFiles();
+                if (cs != null)
+                {
+                    for (File c : cs)
+                    {
+                        wsDeleteTree(c);
+                    }
+                }
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
     }
 
     private void cleanWorkshopTemp()
