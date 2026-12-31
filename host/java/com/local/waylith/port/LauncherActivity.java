@@ -450,7 +450,7 @@ public final class LauncherActivity extends Activity
 
     // the game builds this port is known to work on (same numbers as PortMobile's VersionNotice: OldestWorking / BuiltFor)
     private static final int GAME_MIN_BUILD = 4982;
-    private static final int GAME_MAX_BUILD = 5028;
+    private static final int GAME_MAX_BUILD = 5041;
     private int tabIndex;
     private TextView homeSub;
     private TextView lastLaunch;

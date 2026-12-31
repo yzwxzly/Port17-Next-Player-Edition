@@ -36,6 +36,11 @@ namespace PortMobile
 			{
 				return;
 			}
+			// 在支持范围内（不比 BuiltFor 新、也不低于 OldestWorking）的旧构建：启动器已经显示了兼容范围，不再弹窗
+			if (build >= OldestWorking && build < recommendedBuild)
+			{
+				return;
+			}
 			string current = VersionControl.CurrentVersionString;
 			string title, text;
 			if (build < OldestWorking)
