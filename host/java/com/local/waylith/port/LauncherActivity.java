@@ -8913,6 +8913,12 @@ public final class LauncherActivity extends Activity
             {
                 return fn;
             }
+            // 其他改版/导入器的文件夹命名：「作者.模组名-1234567890」或「xxx_1234567890」
+            java.util.regex.Matcher fm = java.util.regex.Pattern.compile(".*[-_ ]([0-9]{5,})$").matcher(fn);
+            if (fm.matches())
+            {
+                return fm.group(1);
+            }
         }
         catch (Throwable ignored)
         {
@@ -11196,24 +11202,130 @@ public final class LauncherActivity extends Activity
 
     private void showWorkshopUpdates(final List<String[]> ups)
     {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < ups.size(); i++)
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), dp(8), dp(12), dp(4));
+        final EditText q = new EditText(this);
+        q.setHint("搜索要更新的模组…");
+        q.setSingleLine(true);
+        q.setTextSize(13);
+        q.setTextColor(C_TEXT);
+        q.setHintTextColor(0xFF6A7480);
+        q.setBackground(frame(C_CARD2, C_LINE, 4, false));
+        q.setPadding(dp(10), 0, dp(10), 0);
+        box.addView(q, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)));
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        android.widget.ScrollView sc = new android.widget.ScrollView(this);
+        sc.addView(list);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220));
+        slp.topMargin = dp(6);
+        box.addView(sc, slp);
+        final AlertDialog[] dlgH = new AlertDialog[1];
+        final Runnable rebuild = new Runnable()
         {
-            sb.append("• ").append(ups.get(i)[1]).append("  #").append(ups.get(i)[0]).append("\n");
-        }
-        new AlertDialog.Builder(this)
-            .setTitle("工坊模组更新（" + ups.size() + "）")
-            .setMessage(sb.toString() + "\n点「全部更新」会依次下载并替换到 Mods/<id>。")
-            .setNegativeButton("关闭", null)
-            .setPositiveButton("全部更新", new DialogInterface.OnClickListener()
+            @Override
+            public void run()
             {
-                @Override
-                public void onClick(DialogInterface d, int w)
+                list.removeAllViews();
+                String kw = q.getText().toString().trim().toLowerCase(Locale.US);
+                int n = 0;
+                for (int i = 0; i < ups.size(); i++)
                 {
-                    startWorkshopUpdates(ups);
+                    final String[] u = ups.get(i);
+                    String title = u.length > 1 ? u[1] : u[0];
+                    if (kw.length() > 0 && !(title.toLowerCase(Locale.US).contains(kw) || u[0].contains(kw)))
+                    {
+                        continue;
+                    }
+                    TextView row = tv(title + "  #" + u[0], 13, C_TEXT, false);
+                    row.setPadding(dp(8), dp(8), dp(8), dp(8));
+                    row.setBackground(option(false));
+                    row.setOnClickListener(new View.OnClickListener()
+                    {
+                        @Override
+                        public void onClick(View v)
+                        {
+                            final List<String[]> one = new ArrayList<String[]>();
+                            one.add(u);
+                            if (dlgH[0] != null)
+                            {
+                                dlgH[0].dismiss();
+                            }
+                            startWorkshopUpdates(one);
+                        }
+                    });
+                    list.addView(row);
+                    n++;
                 }
-            })
-            .show();
+                if (n == 0)
+                {
+                    list.addView(tv("没有匹配的模组", 12, C_MUTED, false));
+                }
+            }
+        };
+        q.addTextChangedListener(new TextWatcher()
+        {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c)
+            {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c)
+            {
+                rebuild.run();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s)
+            {
+            }
+        });
+        LinearLayout brow = row();
+        brow.setPadding(0, dp(6), 0, 0);
+        brow.addView(btnBox("关闭界面", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                if (dlgH[0] != null)
+                {
+                    dlgH[0].dismiss();
+                }
+            }
+        }), new LinearLayout.LayoutParams(0, dp(40), 1f));
+        LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        b2.leftMargin = dp(6);
+        brow.addView(btnPrimary("更新所有模组", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                new AlertDialog.Builder(LauncherActivity.this)
+                    .setTitle("确定要更新这些模组吗？")
+                    .setMessage("在新版本中，作者可能对模组本身做了别样的修改，可能会对你现在游玩游戏会有一些影响。\n\n共 " + ups.size() + " 个可更新模组。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("继续更新", new DialogInterface.OnClickListener()
+                    {
+                        @Override
+                        public void onClick(DialogInterface d, int w)
+                        {
+                            if (dlgH[0] != null)
+                            {
+                                dlgH[0].dismiss();
+                            }
+                            startWorkshopUpdates(ups);
+                        }
+                    })
+                    .show();
+            }
+        }), b2);
+        box.addView(brow);
+        box.addView(tv("点一个模组可直接更新它；更新会从工坊下载并替换原文件夹。", 11, C_MUTED, false));
+        dlgH[0] = new AlertDialog.Builder(this).setTitle("工坊模组更新（" + ups.size() + "）").setView(box).create();
+        dlgH[0].show();
+        rebuild.run();
     }
 
     private void startWorkshopUpdates(final List<String[]> ups)
