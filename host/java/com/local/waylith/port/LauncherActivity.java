@@ -135,6 +135,8 @@ public final class LauncherActivity extends Activity
     private TextView colActiveHead;
     private TextView colInactiveHead;
     private boolean landTwoLists;
+    private List<String> importPackOrder;
+    private boolean importPackRules;
     private int dragFromTab;
     private int modFilter;
     private Mod tapMod;
@@ -8550,6 +8552,8 @@ public final class LauncherActivity extends Activity
             {
                 final StringBuilder report = new StringBuilder();
                 int ok = 0, upd = 0, fail = 0;
+                importPackOrder = null;
+                importPackRules = false;
                 File modsDir = new File(game, "Mods");
                 if (!modsDir.isDirectory())
                 {
@@ -8573,13 +8577,21 @@ public final class LauncherActivity extends Activity
                 }
                 final int okf = ok, updf = upd, failf = fail;
                 final String msgs = report.toString();
+                final List<String> packOrder = importPackOrder;
+                final boolean packRules = importPackRules;
                 ui.post(new Runnable()
                 {
                     @Override
                     public void run()
                     {
+                        boolean applied = false;
+                        if (packOrder != null && !packOrder.isEmpty())
+                        {
+                            applied = applyPackOrder(packOrder);
+                        }
                         String s = "导入完成：新增 " + okf + "，更新 " + updf + "，失败 " + failf
-                            + "\n\n新模组在「未启用」里，去勾上再「保存应用」。" + msgs;
+                            + ((applied || packRules) ? "\n\n其中包含的模组以及社区规则均已导入并自动启用社区规则。" : "\n\n新模组在「未启用」里，去勾上再「保存应用」。")
+                            + msgs;
                         new AlertDialog.Builder(LauncherActivity.this)
                             .setTitle("导入模组")
                             .setMessage(s)
@@ -8598,20 +8610,56 @@ public final class LauncherActivity extends Activity
     // Import every mod found in one zip (one mod, or several mod folders). Returns {new, updated, failed}.
     private int[] importZipAll(Uri uri, String label, File modsDir, StringBuilder report)
     {
-        int[] counts = new int[3];
-        List<String> roots = new ArrayList<String>();
+        File src = new File(ext, ".import-src-" + System.currentTimeMillis() + ".zip");
         try
         {
-            ZipInputStream zin = new ZipInputStream(getContentResolver().openInputStream(uri));
-            if (zin == null)
+            InputStream in = getContentResolver().openInputStream(uri);
+            if (in == null)
             {
                 report.append("\n").append(label).append("：打不开文件");
-                counts[2]++;
-                return counts;
+                return new int[] { 0, 0, 1 };
             }
-            ZipEntry e;
-            while ((e = zin.getNextEntry()) != null)
+            FileOutputStream fo = new FileOutputStream(src);
+            byte[] buf = new byte[8192];
+            int r;
+            while ((r = in.read(buf)) > 0)
             {
+                fo.write(buf, 0, r);
+            }
+            fo.close();
+            in.close();
+            return importZipFileAll(src, label, modsDir, report, 0);
+        }
+        catch (Exception ex)
+        {
+            report.append("\n").append(label).append("：").append(ex.getMessage());
+            return new int[] { 0, 0, 1 };
+        }
+        finally
+        {
+            try
+            {
+                src.delete();
+            }
+            catch (Throwable ignored)
+            {
+            }
+        }
+    }
+
+    // Import every mod found in one zip file (one mod, or several mod folders); nested zips are opened too (depth <= 2).
+    private int[] importZipFileAll(File zipFile, String label, File modsDir, StringBuilder report, int depth)
+    {
+        int[] counts = new int[3];
+        List<String> roots = new ArrayList<String>();
+        java.util.zip.ZipFile zf = null;
+        try
+        {
+            zf = new java.util.zip.ZipFile(zipFile);
+            java.util.Enumeration<? extends ZipEntry> en = zf.entries();
+            while (en.hasMoreElements())
+            {
+                ZipEntry e = en.nextElement();
                 String name = e.getName().replace('\\', '/');
                 String low = name.toLowerCase(Locale.US);
                 int idx = low.lastIndexOf("about/about.xml");
@@ -8624,74 +8672,266 @@ public final class LauncherActivity extends Activity
                     }
                 }
             }
-            zin.close();
+            // 整合包里的加载顺序 / 社区规则
+            java.util.Enumeration<? extends ZipEntry> enMeta = zf.entries();
+            while (enMeta.hasMoreElements())
+            {
+                ZipEntry em = enMeta.nextElement();
+                if (em.isDirectory())
+                {
+                    continue;
+                }
+                String nm = em.getName().replace('\\', '/');
+                String low = nm.toLowerCase(Locale.US);
+                if (low.startsWith("mods/") || low.contains("/mods/"))
+                {
+                    continue;
+                }
+                if (low.endsWith("modsconfig.xml"))
+                {
+                    try
+                    {
+                        String xml = zipText(zf, em);
+                        java.util.regex.Matcher am = java.util.regex.Pattern.compile("(?s)<activeMods>(.*?)</activeMods>").matcher(xml);
+                        if (am.find())
+                        {
+                            List<String> ids = new ArrayList<String>();
+                            java.util.regex.Matcher lm = java.util.regex.Pattern.compile("<li>([^<]+)</li>").matcher(am.group(1));
+                            while (lm.find())
+                            {
+                                ids.add(lm.group(1).trim());
+                            }
+                            if (!ids.isEmpty() && (importPackOrder == null || importPackOrder.isEmpty()))
+                            {
+                                importPackOrder = ids;
+                            }
+                        }
+                    }
+                    catch (Throwable ignored)
+                    {
+                    }
+                }
+                else if (nm.contains("排序") && low.endsWith(".txt"))
+                {
+                    try
+                    {
+                        String txt = zipText(zf, em);
+                        List<String> ids = new ArrayList<String>();
+                        java.util.regex.Matcher pm = java.util.regex.Pattern.compile("(?m)^.*?([A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+).*$").matcher(txt);
+                        while (pm.find())
+                        {
+                            String id = pm.group(1).trim();
+                            if (!ids.contains(id))
+                            {
+                                ids.add(id);
+                            }
+                        }
+                        if (!ids.isEmpty() && (importPackOrder == null || importPackOrder.isEmpty()))
+                        {
+                            importPackOrder = ids;
+                        }
+                    }
+                    catch (Throwable ignored)
+                    {
+                    }
+                }
+                else if (low.endsWith("communityrules.json"))
+                {
+                    try
+                    {
+                        String txt = zipText(zf, em);
+                        if (write(new File(game, "communityRules.json"), txt))
+                        {
+                            getSharedPreferences("launcher", MODE_PRIVATE).edit().putBoolean("ruleCommunity", true).apply();
+                            importPackRules = true;
+                        }
+                    }
+                    catch (Throwable ignored)
+                    {
+                    }
+                }
+            }
+            if (roots.isEmpty())
+            {
+                if (depth < 2)
+                {
+                    java.util.Enumeration<? extends ZipEntry> en2 = zf.entries();
+                    while (en2.hasMoreElements())
+                    {
+                        ZipEntry e = en2.nextElement();
+                        String name = e.getName().replace('\\', '/');
+                        if (e.isDirectory() || !name.toLowerCase(Locale.US).endsWith(".zip") || name.startsWith("__MACOSX"))
+                        {
+                            continue;
+                        }
+                        File inner = new File(ext, ".import-inner-" + System.currentTimeMillis() + ".zip");
+                        try
+                        {
+                            InputStream in = zf.getInputStream(e);
+                            FileOutputStream fo = new FileOutputStream(inner);
+                            byte[] buf = new byte[8192];
+                            int r;
+                            while ((r = in.read(buf)) > 0)
+                            {
+                                fo.write(buf, 0, r);
+                            }
+                            fo.close();
+                            in.close();
+                            int[] c2 = importZipFileAll(inner, label, modsDir, report, depth + 1);
+                            counts[0] += c2[0];
+                            counts[1] += c2[1];
+                            counts[2] += c2[2];
+                        }
+                        finally
+                        {
+                            try
+                            {
+                                inner.delete();
+                            }
+                            catch (Throwable ignored)
+                            {
+                            }
+                        }
+                    }
+                    if (counts[0] + counts[1] > 0)
+                    {
+                        return counts;
+                    }
+                }
+                report.append("\n").append(label).append("：没有 About/About.xml");
+                counts[2]++;
+                return counts;
+            }
+            Collections.sort(roots, new Comparator<String>()
+            {
+                @Override
+                public int compare(String a, String b)
+                {
+                    return a.length() - b.length();
+                }
+            });
+            List<String> finalRoots = new ArrayList<String>();
+            for (String r : roots)
+            {
+                boolean under = false;
+                for (String f : finalRoots)
+                {
+                    if (r.startsWith(f))
+                    {
+                        under = true;
+                        break;
+                    }
+                }
+                if (!under)
+                {
+                    finalRoots.add(r);
+                }
+            }
+            for (String root : finalRoots)
+            {
+                try
+                {
+                    String outcome = importZipRootFile(zf, zipFile, root, label, modsDir);
+                    if (outcome == null)
+                    {
+                        counts[2]++;
+                        report.append("\n").append(label).append("：写入 Mods 失败");
+                    }
+                    else if (outcome.startsWith("U:"))
+                    {
+                        counts[1]++;
+                    }
+                    else
+                    {
+                        counts[0]++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    counts[2]++;
+                    report.append("\n").append(label).append("：").append(ex.getMessage());
+                }
+            }
         }
         catch (Exception ex)
         {
             report.append("\n").append(label).append("：").append(ex.getMessage());
             counts[2]++;
-            return counts;
         }
-        if (roots.isEmpty())
+        finally
         {
-            report.append("\n").append(label).append("：没有 About/About.xml");
-            counts[2]++;
-            return counts;
-        }
-        Collections.sort(roots, new Comparator<String>()
-        {
-            @Override
-            public int compare(String a, String b)
+            if (zf != null)
             {
-                return a.length() - b.length();
-            }
-        });
-        List<String> finalRoots = new ArrayList<String>();
-        for (String r : roots)
-        {
-            boolean under = false;
-            for (String f : finalRoots)
-            {
-                if (r.startsWith(f))
+                try
                 {
-                    under = true;
-                    break;
+                    zf.close();
                 }
-            }
-            if (!under)
-            {
-                finalRoots.add(r);
-            }
-        }
-        for (String root : finalRoots)
-        {
-            try
-            {
-                String outcome = importZipRoot(uri, root, label, modsDir);
-                if (outcome == null)
+                catch (Throwable ignored)
                 {
-                    counts[2]++;
-                    report.append("\n").append(label).append("：写入 Mods 失败");
                 }
-                else if (outcome.startsWith("U:"))
-                {
-                    counts[1]++;
-                }
-                else
-                {
-                    counts[0]++;
-                }
-            }
-            catch (Exception ex)
-            {
-                counts[2]++;
-                report.append("\n").append(label).append("：").append(ex.getMessage());
             }
         }
         return counts;
     }
 
-    private String importZipRoot(Uri uri, String rootPrefix, String label, File modsDir) throws Exception
+    private static String zipText(java.util.zip.ZipFile zf, ZipEntry e) throws Exception
+    {
+        InputStream in = zf.getInputStream(e);
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int r;
+        while ((r = in.read(buf)) > 0)
+        {
+            bo.write(buf, 0, r);
+        }
+        in.close();
+        String s = new String(bo.toByteArray(), "UTF-8");
+        if (s.length() > 0 && s.charAt(0) == '\uFEFF')
+        {
+            s = s.substring(1);
+        }
+        return s;
+    }
+
+    // Apply a pack's load order (from its ModsConfig.xml / 排序.txt): the mods it names become enabled in that order.
+    private boolean applyPackOrder(List<String> ids)
+    {
+        List<String> newOrder = new ArrayList<String>();
+        Set<String> seen = new HashSet<String>();
+        java.util.Map<String, String> idByLow = new java.util.HashMap<String, String>();
+        for (Mod m : mods)
+        {
+            idByLow.put(m.id.toLowerCase(Locale.US), m.id);
+        }
+        for (int i = 0; i < ids.size(); i++)
+        {
+            String raw = ids.get(i);
+            if (raw == null)
+            {
+                continue;
+            }
+            String low = raw.trim().toLowerCase(Locale.US);
+            String id = idByLow.get(low);
+            if (id != null && !seen.contains(low))
+            {
+                seen.add(low);
+                newOrder.add(id);
+            }
+        }
+        if (newOrder.isEmpty())
+        {
+            return false;
+        }
+        order.clear();
+        order.addAll(newOrder);
+        dirty = true;
+        precheck();
+        refreshLists();
+        refreshHome();
+        return true;
+    }
+
+    private String importZipRootFile(java.util.zip.ZipFile zf, File zipFile, String rootPrefix, String label, File modsDir) throws Exception
     {
         String folder = "";
         if (rootPrefix.length() > 0)
@@ -8725,15 +8965,10 @@ public final class LauncherActivity extends Activity
             deleteTree(tmp);
         }
         tmp.mkdirs();
-        ZipInputStream zin = new ZipInputStream(getContentResolver().openInputStream(uri));
-        if (zin == null)
+        java.util.Enumeration<? extends ZipEntry> en = zf.entries();
+        while (en.hasMoreElements())
         {
-            return null;
-        }
-        byte[] buf = new byte[8192];
-        ZipEntry e;
-        while ((e = zin.getNextEntry()) != null)
-        {
+            ZipEntry e = en.nextElement();
             if (e.isDirectory())
             {
                 continue;
@@ -8757,15 +8992,17 @@ public final class LauncherActivity extends Activity
             {
                 parent.mkdirs();
             }
+            InputStream zin = zf.getInputStream(e);
             OutputStream os = new FileOutputStream(out);
+            byte[] buf = new byte[8192];
             int r;
             while ((r = zin.read(buf)) > 0)
             {
                 os.write(buf, 0, r);
             }
             os.close();
+            zin.close();
         }
-        zin.close();
         if (existed)
         {
             deleteTree(target);
