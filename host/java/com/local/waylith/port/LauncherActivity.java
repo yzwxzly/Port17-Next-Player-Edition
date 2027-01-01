@@ -239,6 +239,8 @@ public final class LauncherActivity extends Activity
     private int pendingTab = -1, pendingModTab, pendingModFilter, pendingPadMode, pendingPadSel = -1;
     private boolean pendingDirty, pendingPadDirty, pendingPadLoaded;
     private List<String> pendingOrder;
+    private List<String> keepOrderOnLoad;
+    private boolean keepDirtyOnLoad;
     private String pendingFilter, pendingPadJson;
 
     private static final class Mod
@@ -3963,9 +3965,64 @@ public final class LauncherActivity extends Activity
                         modFilter = pendingModFilter;
                         if (pendingOrder != null && pendingOrder.size() > 0)
                         {
-                            order.clear();
-                            order.addAll(pendingOrder);
-                            dirty = pendingDirty;
+                            java.util.Map<String, String> knownLow = new java.util.HashMap<String, String>();
+                            for (Mod m : mods)
+                            {
+                                knownLow.put(m.id.toLowerCase(Locale.US), m.id);
+                            }
+                            List<String> clean = new ArrayList<String>();
+                            Set<String> seenIds = new HashSet<String>();
+                            for (int pi = 0; pi < pendingOrder.size(); pi++)
+                            {
+                                String raw = pendingOrder.get(pi);
+                                if (raw == null)
+                                {
+                                    continue;
+                                }
+                                String id = knownLow.get(raw.trim().toLowerCase(Locale.US));
+                                if (id != null && seenIds.add(id))
+                                {
+                                    clean.add(id);
+                                }
+                            }
+                            if (!clean.isEmpty())
+                            {
+                                order.clear();
+                                order.addAll(clean);
+                                dirty = pendingDirty;
+                            }
+                            pendingOrder = null;
+                        }
+                        if (keepOrderOnLoad != null && keepOrderOnLoad.size() > 0)
+                        {
+                            java.util.Map<String, String> knownLow2 = new java.util.HashMap<String, String>();
+                            for (Mod m : mods)
+                            {
+                                knownLow2.put(m.id.toLowerCase(Locale.US), m.id);
+                            }
+                            List<String> clean2 = new ArrayList<String>();
+                            Set<String> seen2 = new HashSet<String>();
+                            for (int ki = 0; ki < keepOrderOnLoad.size(); ki++)
+                            {
+                                String raw = keepOrderOnLoad.get(ki);
+                                if (raw == null)
+                                {
+                                    continue;
+                                }
+                                String id = knownLow2.get(raw.trim().toLowerCase(Locale.US));
+                                if (id != null && seen2.add(id))
+                                {
+                                    clean2.add(id);
+                                }
+                            }
+                            if (!clean2.isEmpty())
+                            {
+                                order.clear();
+                                order.addAll(clean2);
+                                dirty = keepDirtyOnLoad;
+                            }
+                            keepOrderOnLoad = null;
+                            keepDirtyOnLoad = false;
                         }
                         padLoad();
                         perfMods.clear();
@@ -8600,7 +8657,7 @@ public final class LauncherActivity extends Activity
             public void run()
             {
                 final StringBuilder report = new StringBuilder();
-                int ok = 0, upd = 0, fail = 0;
+                int ok = 0, upd = 0, fail = 0, skip = 0;
                 importPackOrder = null;
                 importPackNames = null;
                 importPackRules = false;
@@ -8618,6 +8675,7 @@ public final class LauncherActivity extends Activity
                         ok += c[0];
                         upd += c[1];
                         fail += c[2];
+                        skip += c[3];
                     }
                     catch (Exception e)
                     {
@@ -8625,7 +8683,7 @@ public final class LauncherActivity extends Activity
                         report.append("\n").append(label).append("：").append(e.getMessage());
                     }
                 }
-                final int okf = ok, updf = upd, failf = fail;
+                final int okf = ok, updf = upd, failf = fail, skipf = skip;
                 final String msgs = report.toString();
                 final List<String> packOrder = importPackOrder;
                 final boolean packRules = importPackRules;
@@ -8637,7 +8695,9 @@ public final class LauncherActivity extends Activity
                         boolean applied = false;
                         if (packOrder != null && !packOrder.isEmpty())
                         {
-                            applied = applyPackOrder(packOrder);
+                            pendingOrder = new ArrayList<String>(packOrder);
+                            pendingDirty = true;
+                            applied = true;
                         }
                         try
                         {
@@ -8650,7 +8710,7 @@ public final class LauncherActivity extends Activity
                         {
                         }
                         importPd = null;
-                        String s = "导入完成：新增 " + okf + "，更新 " + updf + "，失败 " + failf
+                        String s = "导入完成：新增 " + okf + "，更新 " + updf + "，失败 " + failf + (skipf > 0 ? ("，跳过 " + skipf + "（已是最新）") : "")
                             + (packRules ? "\n\n其中包含的模组以及社区规则均已导入并自动启用社区规则。" : (applied ? "\n\n模组已导入，并按包内加载顺序（ModsConfig.xml / 排序.txt）自动启用排序。包里没有 communityRules.json，所以社区规则文件没有导入。" : "\n\n新模组在「未启用」里，去勾上再「保存应用」。"))
                             + msgs;
                         new AlertDialog.Builder(LauncherActivity.this)
@@ -8658,7 +8718,12 @@ public final class LauncherActivity extends Activity
                             .setMessage(s)
                             .setPositiveButton("好", null)
                             .show();
-                        if (okf + updf > 0)
+                        if (dirty && !order.isEmpty())
+                        {
+                            keepOrderOnLoad = new ArrayList<String>(order);
+                            keepDirtyOnLoad = true;
+                        }
+                        if (okf + updf > 0 || applied)
                         {
                             loadAsync();
                         }
@@ -8678,7 +8743,7 @@ public final class LauncherActivity extends Activity
             if (in == null)
             {
                 report.append("\n").append(label).append("：打不开文件");
-                return new int[] { 0, 0, 1 };
+                return new int[] { 0, 0, 1, 0 };
             }
             FileOutputStream fo = new FileOutputStream(src);
             byte[] buf = new byte[8192];
@@ -8694,7 +8759,7 @@ public final class LauncherActivity extends Activity
         catch (Exception ex)
         {
             report.append("\n").append(label).append("：").append(ex.getMessage());
-            return new int[] { 0, 0, 1 };
+            return new int[] { 0, 0, 1, 0 };
         }
         finally
         {
@@ -8729,9 +8794,12 @@ public final class LauncherActivity extends Activity
     // because zips made on Windows often have non-ASCII names without the UTF-8 flag and ZipFile rejects those.
     private int[] importZipStream(File zipFile, String label, File modsDir, StringBuilder report, int depth)
     {
-        int[] counts = new int[3];
+        int[] counts = new int[4];
         List<String> roots = new ArrayList<String>();
         List<String> nested = new ArrayList<String>();
+        List<String> allNames = new ArrayList<String>();
+        List<Long> allSizes = new ArrayList<Long>();
+        java.util.Map<String, String> aboutByRoot = new java.util.HashMap<String, String>();
         try
         {
             setImportProgress("正在读取 " + zipFile.getName() + " …");
@@ -8744,6 +8812,8 @@ public final class LauncherActivity extends Activity
                     continue;
                 }
                 String name = e.getName().replace('\\', '/');
+                allNames.add(name);
+                allSizes.add(Long.valueOf(Math.max(0L, e.getSize())));
                 String low = name.toLowerCase(Locale.US);
                 int idx = low.lastIndexOf("about/about.xml");
                 if (idx >= 0 && idx + 15 == low.length())
@@ -8752,6 +8822,13 @@ public final class LauncherActivity extends Activity
                     if (!roots.contains(prefix))
                     {
                         roots.add(prefix);
+                    }
+                    try
+                    {
+                        aboutByRoot.put(prefix, zipReadText(zin));
+                    }
+                    catch (Throwable ignored)
+                    {
                     }
                     continue;
                 }
@@ -8862,6 +8939,7 @@ public final class LauncherActivity extends Activity
                             counts[0] += c2[0];
                             counts[1] += c2[1];
                             counts[2] += c2[2];
+                            counts[3] += c2[3];
                         }
                         catch (Throwable ignored)
                         {
@@ -8917,6 +8995,27 @@ public final class LauncherActivity extends Activity
                 String root = finalRoots.get(ri);
                 try
                 {
+                    // 同名同版本、且About信息一致：跳过，省得每次都重新解包
+                    String rootFolder = modFolderName(root, label);
+                    File exDir = new File(modsDir, rootFolder);
+                    File exAbout = new File(exDir, "About/About.xml");
+                    String zipAbout = aboutByRoot.get(root);
+                    if (exAbout.isFile() && zipAbout != null)
+                    {
+                        String zv = modVersionOf(zipAbout);
+                        String ev = modVersionOf(read(exAbout));
+                        if (zv.length() > 0 && zv.equals(ev))
+                        {
+                            String zp = ownPackageId(zipAbout);
+                            String ep = ownPackageId(read(exAbout));
+                            if (zp == null || ep == null || zp.equalsIgnoreCase(ep))
+                            {
+                                counts[3]++;
+                                setImportProgress("已是同版本，跳过：" + rootFolder + "（" + (ri + 1) + " / " + finalRoots.size() + "）");
+                                continue;
+                            }
+                        }
+                    }
                     setImportProgress("正在导入 " + (ri + 1) + " / " + finalRoots.size() + " …");
                     String outcome = importZipRoot(zipFile, root, label, modsDir);
                     if (outcome == null)
@@ -9147,6 +9246,41 @@ public final class LauncherActivity extends Activity
         catch (Throwable ignored)
         {
         }
+    }
+
+    private String modFolderName(String rootPrefix, String label)
+    {
+        String folder = "";
+        if (rootPrefix != null && rootPrefix.length() > 0)
+        {
+            String p = rootPrefix;
+            while (p.endsWith("/"))
+            {
+                p = p.substring(0, p.length() - 1);
+            }
+            int sl = p.lastIndexOf('/');
+            folder = sl >= 0 ? p.substring(sl + 1) : p;
+        }
+        if (folder.length() == 0)
+        {
+            folder = label == null ? "" : label;
+            if (folder.toLowerCase(Locale.US).endsWith(".zip"))
+            {
+                folder = folder.substring(0, folder.length() - 4);
+            }
+        }
+        folder = safeFolderName(folder);
+        return folder.length() == 0 ? "imported-mod" : folder;
+    }
+
+    private static String modVersionOf(String xml)
+    {
+        if (xml == null)
+        {
+            return "";
+        }
+        Matcher m = Pattern.compile("<modVersion>\\s*([^<\\s]+)\\s*</modVersion>").matcher(xml);
+        return m.find() ? m.group(1) : "";
     }
 
     private String safeFolderName(String raw)
@@ -11917,6 +12051,12 @@ public final class LauncherActivity extends Activity
 
     private void importModTree(final Uri tree)
     {
+        final android.app.ProgressDialog pd = new android.app.ProgressDialog(this);
+        pd.setTitle("正在从文件夹导入模组");
+        pd.setMessage("正在复制文件夹…");
+        pd.setCancelable(false);
+        pd.show();
+        importPd = pd;
         new Thread(new Runnable()
         {
             @Override
@@ -11928,7 +12068,9 @@ public final class LauncherActivity extends Activity
                 try
                 {
                     tmpRoot.mkdirs();
+                    setImportProgress("正在复制文件夹…");
                     copyDocChildren(tree, android.provider.DocumentsContract.getTreeDocumentId(tree), tmpRoot);
+                    setImportProgress("正在查找模组…");
                     List<File> roots = new ArrayList<File>();
                     findModRoots(tmpRoot, roots, 0);
                     File modsDir = new File(game, "Mods");
@@ -11936,8 +12078,9 @@ public final class LauncherActivity extends Activity
                     {
                         modsDir.mkdirs();
                     }
-                    for (File r : roots)
+                    for (int ri = 0; ri < roots.size(); ri++)
                     {
+                        File r = roots.get(ri);
                         String name = r.equals(tmpRoot) ? treeRootName(tree) : r.getName();
                         name = safeFolderName(name);
                         if (name.length() == 0)
@@ -11950,15 +12093,18 @@ public final class LauncherActivity extends Activity
                         {
                             deleteTree(target);
                         }
+                        setImportProgress("正在导入 " + (ri + 1) + " / " + roots.size() + "：" + name + " …");
                         if (copyTreeLocal(r, target))
                         {
                             if (existed)
                             {
                                 counts[1]++;
+                                setImportProgress("已更新 " + (ri + 1) + " / " + roots.size() + "：" + name);
                             }
                             else
                             {
                                 counts[0]++;
+                                setImportProgress("已导入 " + (ri + 1) + " / " + roots.size() + "：" + name);
                             }
                         }
                         else
@@ -11986,6 +12132,17 @@ public final class LauncherActivity extends Activity
                     @Override
                     public void run()
                     {
+                        try
+                        {
+                            if (importPd != null)
+                            {
+                                importPd.dismiss();
+                            }
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
+                        importPd = null;
                         String s = "从文件夹导入：新增 " + okf + "，更新 " + updf + "，失败 " + failf
                             + "\n\n新模组在「未启用」里，去勾上再「保存并打开游戏」。" + msgs;
                         new AlertDialog.Builder(LauncherActivity.this)
@@ -11993,6 +12150,11 @@ public final class LauncherActivity extends Activity
                             .setMessage(s)
                             .setPositiveButton("好", null)
                             .show();
+                        if (dirty && !order.isEmpty())
+                        {
+                            keepOrderOnLoad = new ArrayList<String>(order);
+                            keepDirtyOnLoad = true;
+                        }
                         if (okf + updf > 0)
                         {
                             loadAsync();
