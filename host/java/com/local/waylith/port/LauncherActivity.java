@@ -135,6 +135,7 @@ public final class LauncherActivity extends Activity
     private TextView colActiveHead;
     private TextView colInactiveHead;
     private boolean landTwoLists;
+    private static final java.nio.charset.Charset ZIP_CS = java.nio.charset.Charset.forName("GB18030");
     private List<String> importPackOrder;
     private boolean importPackRules;
     private int dragFromTab;
@@ -8673,7 +8674,7 @@ public final class LauncherActivity extends Activity
         List<String> nested = new ArrayList<String>();
         try
         {
-            ZipInputStream zin = new ZipInputStream(new FileInputStream(zipFile));
+            ZipInputStream zin = new ZipInputStream(new FileInputStream(zipFile), ZIP_CS);
             ZipEntry e;
             while ((e = zin.getNextEntry()) != null)
             {
@@ -8869,7 +8870,7 @@ public final class LauncherActivity extends Activity
 
     private static void extractZipEntry(File zipFile, String want, File out) throws Exception
     {
-        ZipInputStream zin = new ZipInputStream(new FileInputStream(zipFile));
+        ZipInputStream zin = new ZipInputStream(new FileInputStream(zipFile), ZIP_CS);
         ZipEntry e;
         try
         {
@@ -8973,7 +8974,7 @@ public final class LauncherActivity extends Activity
             deleteTree(tmp);
         }
         tmp.mkdirs();
-        ZipInputStream zin = new ZipInputStream(new FileInputStream(zipFile));
+        ZipInputStream zin = new ZipInputStream(new FileInputStream(zipFile), ZIP_CS);
         byte[] buf = new byte[8192];
         ZipEntry e;
         while ((e = zin.getNextEntry()) != null)
