@@ -137,6 +137,7 @@ public final class LauncherActivity extends Activity
     private boolean landTwoLists;
     private static final java.nio.charset.Charset ZIP_CS = java.nio.charset.Charset.forName("GB18030");
     private List<String> importPackOrder;
+    private java.util.Map<String, String> importPackNames;
     private android.app.ProgressDialog importPd;
     private boolean importPackRules;
     private int dragFromTab;
@@ -4024,13 +4025,13 @@ public final class LauncherActivity extends Activity
                     continue;
                 }
                 String xml = read(about);
-                Matcher id = PACKAGE.matcher(xml);
-                if (!id.find())
+                String ownId = ownPackageId(xml);
+                if (ownId == null)
                 {
                     continue;
                 }
                 Mod mod = new Mod();
-                mod.id = id.group(1);
+                mod.id = ownId;
                 Matcher name = NAME.matcher(xml);
                 mod.name = name.find() ? name.group(1) : mod.id;
                 Matcher author = AUTHOR.matcher(xml);
@@ -4154,6 +4155,24 @@ public final class LauncherActivity extends Activity
                 into.add(dep.group(1));
             }
         }
+    }
+
+    // 模组自己的 packageId：跳过依赖/加载顺序/简介等嵌套块里的 <packageId>（有些老模组自己没有 packageId）
+    private static String ownPackageId(String xml)
+    {
+        if (xml == null)
+        {
+            return null;
+        }
+        String s = xml;
+        String[] blocks = { "modDependencies", "loadAfter", "loadBefore", "forceLoadAfter", "forceLoadBefore", "incompatibleWith", "suggests", "description", "modDependenciesByVersion", "loadAfterByVersion", "loadBeforeByVersion", "modMetaData" };
+        for (int i = 0; i < blocks.length; i++)
+        {
+            s = s.replaceAll("(?s)<" + blocks[i] + ">.*?</" + blocks[i] + ">", "");
+            s = s.replaceAll("(?s)<" + blocks[i] + ">.*?</" + blocks[i] + "\\s*>", "");
+        }
+        Matcher m = PACKAGE.matcher(s);
+        return m.find() ? m.group(1) : null;
     }
 
     private List<String> parseActive(String text)
@@ -8583,6 +8602,7 @@ public final class LauncherActivity extends Activity
                 final StringBuilder report = new StringBuilder();
                 int ok = 0, upd = 0, fail = 0;
                 importPackOrder = null;
+                importPackNames = null;
                 importPackRules = false;
                 File modsDir = new File(game, "Mods");
                 if (!modsDir.isDirectory())
@@ -8631,7 +8651,7 @@ public final class LauncherActivity extends Activity
                         }
                         importPd = null;
                         String s = "导入完成：新增 " + okf + "，更新 " + updf + "，失败 " + failf
-                            + ((applied || packRules) ? "\n\n其中包含的模组以及社区规则均已导入并自动启用社区规则。" : "\n\n新模组在「未启用」里，去勾上再「保存应用」。")
+                            + (packRules ? "\n\n其中包含的模组以及社区规则均已导入并自动启用社区规则。" : (applied ? "\n\n模组已导入，并按包内加载顺序（ModsConfig.xml / 排序.txt）自动启用排序。包里没有 communityRules.json，所以社区规则文件没有导入。" : "\n\n新模组在「未启用」里，去勾上再「保存应用」。"))
                             + msgs;
                         new AlertDialog.Builder(LauncherActivity.this)
                             .setTitle("导入模组")
@@ -8777,6 +8797,7 @@ public final class LauncherActivity extends Activity
                     {
                         String txt = zipReadText(zin);
                         List<String> ids = new ArrayList<String>();
+                        java.util.Map<String, String> nmMap = new java.util.HashMap<String, String>();
                         java.util.regex.Matcher pm = java.util.regex.Pattern.compile("(?m)^.*?([A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+).*$").matcher(txt);
                         while (pm.find())
                         {
@@ -8785,6 +8806,20 @@ public final class LauncherActivity extends Activity
                             {
                                 ids.add(id);
                             }
+                            String line = pm.group(0);
+                            int sep = Math.max(line.indexOf("\u2014"), line.indexOf(" -- "));
+                            if (sep > 0)
+                            {
+                                String nm = line.substring(sep).replaceFirst("^[\\s\u2014-]+", "").trim();
+                                if (nm.length() > 0)
+                                {
+                                    nmMap.put(nm.toLowerCase(Locale.US), id);
+                                }
+                            }
+                        }
+                        if (!nmMap.isEmpty())
+                        {
+                            importPackNames = nmMap;
                         }
                         if (!ids.isEmpty() && (importPackOrder == null || importPackOrder.isEmpty()))
                         {
@@ -8892,11 +8927,13 @@ public final class LauncherActivity extends Activity
                     else if (outcome.startsWith("U:"))
                     {
                         counts[1]++;
+                        fixMissingPackageId(new File(modsDir, outcome.substring(2)));
                         setImportProgress("已更新 " + (ri + 1) + " / " + finalRoots.size() + "：" + outcome.substring(2));
                     }
                     else
                     {
                         counts[0]++;
+                        fixMissingPackageId(new File(modsDir, outcome.substring(2)));
                         setImportProgress("已导入 " + (ri + 1) + " / " + finalRoots.size() + "：" + outcome.substring(2));
                     }
                 }
@@ -9068,6 +9105,48 @@ public final class LauncherActivity extends Activity
             return null;
         }
         return (existed ? "U:" : "N:") + folder;
+    }
+
+    // 有些老模组 About.xml 没有自己的 packageId，但整合包的 排序.txt 里写了它的 id 和名字：按名字补上 packageId
+    private void fixMissingPackageId(File dir)
+    {
+        try
+        {
+            java.util.Map<String, String> nmMap = importPackNames;
+            if (nmMap == null || dir == null)
+            {
+                return;
+            }
+            File about = new File(dir, "About/About.xml");
+            if (!about.isFile())
+            {
+                return;
+            }
+            String xml = read(about);
+            if (ownPackageId(xml) != null)
+            {
+                return;
+            }
+            Matcher nm = NAME.matcher(xml);
+            String name = nm.find() ? plain(nm.group(1)).trim().toLowerCase(Locale.US) : "";
+            if (name.length() == 0)
+            {
+                return;
+            }
+            String id = nmMap.get(name);
+            if (id == null)
+            {
+                return;
+            }
+            String patched = xml.replaceFirst("(?i)(</name>)", "$1\n  <packageId>" + id + "</packageId>");
+            if (!patched.equals(xml))
+            {
+                write(about, patched);
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
     }
 
     private String safeFolderName(String raw)
