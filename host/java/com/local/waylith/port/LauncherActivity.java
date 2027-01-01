@@ -5231,6 +5231,20 @@ public final class LauncherActivity extends Activity
                 rulesCenter();
             }
         }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+        LinearLayout.LayoutParams pDef = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        pDef.topMargin = dp(8);
+        box.addView(btnBox("默认排序（原版式自动排序）", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                if (sortMenu != null)
+                {
+                    sortMenu.dismiss();
+                }
+                doDefaultSort();
+            }
+        }), pDef);
         LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
         p2.topMargin = dp(8);
         box.addView(btnBox("智能排序", new View.OnClickListener()
@@ -5702,6 +5716,92 @@ public final class LauncherActivity extends Activity
             .show();
     }
 
+    // 像原版“自动排序”那样：官方内容（Core → DLC）→ Harmony → 其余模组，其余只按
+    // modDependencies / loadAfter / loadBefore（含 force）稳定调整，不套自定义规则和社区规则。
+    private void doDefaultSort()
+    {
+        List<String> cur = new ArrayList<String>(order);
+        List<String> fixed = new ArrayList<String>();
+        if (cur.contains(OFFICIAL))
+        {
+            fixed.add(OFFICIAL);
+        }
+        for (String dlc : DLCS)
+        {
+            if (cur.contains(dlc))
+            {
+                fixed.add(dlc);
+            }
+        }
+        if (cur.contains(HARMONY))
+        {
+            fixed.add(HARMONY);
+        }
+        List<String> rest = new ArrayList<String>(cur);
+        rest.removeAll(fixed);
+        int guard = 0;
+        boolean changed = true;
+        while (changed && guard++ < 300)
+        {
+            changed = false;
+            for (int i = 0; i < rest.size(); i++)
+            {
+                Mod mod = byId(rest.get(i));
+                if (mod == null)
+                {
+                    continue;
+                }
+                List<String> needAfter = new ArrayList<String>();
+                needAfter.addAll(mod.deps);
+                needAfter.addAll(mod.after);
+                needAfter.addAll(mod.forceAfter);
+                for (String need : needAfter)
+                {
+                    int j = rest.indexOf(need);
+                    if (j > i)
+                    {
+                        rest.remove(j);
+                        rest.add(i, need);
+                        changed = true;
+                        break;
+                    }
+                }
+                if (changed)
+                {
+                    break;
+                }
+                List<String> needBefore = new ArrayList<String>();
+                needBefore.addAll(mod.before);
+                needBefore.addAll(mod.forceBefore);
+                for (String first : needBefore)
+                {
+                    int j = rest.indexOf(first);
+                    if (j >= 0 && j < i)
+                    {
+                        rest.remove(i);
+                        rest.add(Math.max(0, j), mod.id);
+                        changed = true;
+                        break;
+                    }
+                }
+                if (changed)
+                {
+                    break;
+                }
+            }
+        }
+        List<String> next = new ArrayList<String>();
+        next.addAll(fixed);
+        next.addAll(rest);
+        order.clear();
+        order.addAll(next);
+        dirty = true;
+        precheck();
+        refreshLists();
+        refreshHome();
+        toast("默认排序完成：官方 → Harmony → 按依赖 / loadAfter / loadBefore");
+    }
+
     private void doSmartSort()
     {
         android.content.SharedPreferences sr = getSharedPreferences("launcher", MODE_PRIVATE);
@@ -5712,44 +5812,51 @@ public final class LauncherActivity extends Activity
         boolean rLoad = sr.getBoolean("ruleLoad", true);
         List<String> next = new ArrayList<String>(order);
         // Mods the player put in front of Core stay there, then official content in the game's order and Harmony.
+        boolean hasCore = next.contains(OFFICIAL);
+        boolean hasHarmony = next.contains(HARMONY);
+        List<String> dlcOn = new ArrayList<String>();
+        for (String dlc0 : DLCS)
+        {
+            if (next.contains(dlc0))
+            {
+                dlcOn.add(dlc0);
+            }
+        }
         List<String> head = new ArrayList<String>();
         int coreAt = next.indexOf(OFFICIAL);
         if (coreAt > 0 && rHead)
         {
             for (int i = 0; i < coreAt; i++)
             {
-                head.add(next.get(i));
+                String hid = next.get(i);
+                if (!hid.equals(OFFICIAL) && !hid.equals(HARMONY) && !isOfficial(hid))
+                {
+                    head.add(hid);
+                }
             }
         }
         next.removeAll(head);
+        next.removeAll(dlcOn);
         next.remove(OFFICIAL);
+        next.remove(HARMONY);
         int at = 0;
         for (String h : head)
         {
             next.add(at++, h);
         }
-        next.add(at++, OFFICIAL);
-        for (String dlc : DLCS)
+        if (hasCore)
         {
-            if (!rOfficial)
+            next.add(at++, OFFICIAL);
+        }
+        if (rOfficial)
+        {
+            for (int di = 0; di < dlcOn.size(); di++)
             {
-                break;
-            }
-            if (next.remove(dlc))
-            {
-                if (at > next.size())
-                {
-                    at = next.size();
-                }
-                next.add(at++, dlc);
+                next.add(at++, dlcOn.get(di));
             }
         }
-        if (rHarmony && next.remove(HARMONY))
+        if (rHarmony && hasHarmony)
         {
-            if (at > next.size())
-            {
-                at = next.size();
-            }
             next.add(at++, HARMONY);
         }
         // Then the rules the mods declare: dependencies, loadAfter / loadBefore and their force variants.
@@ -5778,8 +5885,17 @@ public final class LauncherActivity extends Activity
                     int j = next.indexOf(need);
                     if (j > i)
                     {
-                        next.remove(j);
-                        next.add(i, need);
+                        if (need.equals(OFFICIAL) || need.equals(HARMONY) || isOfficial(need))
+                        {
+                            String mid = next.remove(i);
+                            int j2 = next.indexOf(need);
+                            next.add(Math.min(next.size(), j2 + 1), mid);
+                        }
+                        else
+                        {
+                            next.remove(j);
+                            next.add(i, need);
+                        }
                         changed = true;
                     }
                 }
@@ -5794,8 +5910,17 @@ public final class LauncherActivity extends Activity
                     int j = next.indexOf(first);
                     if (j >= 0 && j < i)
                     {
-                        next.remove(j);
-                        next.add(i, first);
+                        if (first.equals(OFFICIAL) || first.equals(HARMONY) || isOfficial(first))
+                        {
+                            String mid = next.remove(i);
+                            int j2 = next.indexOf(first);
+                            next.add(Math.max(0, j2), mid);
+                        }
+                        else
+                        {
+                            next.remove(j);
+                            next.add(i, first);
+                        }
                         changed = true;
                     }
                 }
