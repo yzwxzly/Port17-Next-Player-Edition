@@ -312,6 +312,14 @@ public final class LauncherActivity extends Activity
         cleanWorkshopTemp();
         wsApplySavedAccount();
         loadAsync();
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                maybePromptWindowAdapt();
+            }
+        }, 1500);
     }
 
     @Override
@@ -2300,6 +2308,23 @@ public final class LauncherActivity extends Activity
         orow.addView(orientLandscapeChip, btnSmallWeight());
         launcherCard.addView(orow);
         launcherCard.addView(tv("启动器方向（点一下重新载入；虚拟按键编辑页总是横屏）；启动器界面大小与方向都在这一张卡里", 11, C_MUTED, false));
+        final CheckBox winBox = new CheckBox(this);
+        winBox.setText("1.7.5028+ 全屏窗口适配（PortWindowing）");
+        winBox.setTextColor(C_TEXT);
+        winBox.setTextSize(12);
+        winBox.setChecked(getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("winAdapt", true));
+        winBox.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener()
+        {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean on)
+            {
+                getSharedPreferences("launcher", MODE_PRIVATE).edit().putBoolean("winAdapt", on).putBoolean("winAdaptAskDone", true).apply();
+                applyWindowAdapt();
+                toast(on ? "已启用窗口适配（PortWindowing）" : "已关闭窗口适配（PortWindowing）");
+            }
+        });
+        launcherCard.addView(winBox);
+        launcherCard.addView(tv("仅 1.7.5028+ 需要；关闭时把 PortWindowing.dll 改名成 .off（下次启动游戏生效）", 11, C_MUTED, false));
         refreshLauncherDp();
         return launcherCard;
     }
@@ -10954,6 +10979,78 @@ public final class LauncherActivity extends Activity
                     }
                 }
             }
+        }
+        catch (Throwable ignored)
+        {
+        }
+    }
+
+    private void applyWindowAdapt()
+    {
+        try
+        {
+            boolean on = getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("winAdapt", true);
+            File a = new File(game, "PortWindowing.dll");
+            File b = new File(game, "PortWindowing.dll.off");
+            if (on)
+            {
+                if (!a.exists() && b.exists())
+                {
+                    b.renameTo(a);
+                }
+            }
+            else if (a.exists())
+            {
+                if (b.exists())
+                {
+                    b.delete();
+                }
+                a.renameTo(b);
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
+    }
+
+    private void maybePromptWindowAdapt()
+    {
+        try
+        {
+            int[] p = versionParts(gameVersion());
+            if (p == null || p[0] != 1 || p[1] != 7 || p[2] < 5028)
+            {
+                applyWindowAdapt();
+                return;
+            }
+            SharedPreferences sp = getSharedPreferences("launcher", MODE_PRIVATE);
+            if (sp.getBoolean("winAdaptAskDone", false))
+            {
+                applyWindowAdapt();
+                return;
+            }
+            new AlertDialog.Builder(this)
+                .setTitle("全屏窗口适配（1.7.5028+）")
+                .setMessage("检测到游戏版本 " + gameVersion() + "：1.7.5028 起需要 PortWindowing 窗口适配层，才能正常全屏显示与切后台恢复。\n\n是否启用？")
+                .setNegativeButton("暂不启用", new DialogInterface.OnClickListener()
+                {
+                    @Override
+                    public void onClick(DialogInterface d, int w)
+                    {
+                        sp.edit().putBoolean("winAdapt", false).putBoolean("winAdaptAskDone", true).apply();
+                        applyWindowAdapt();
+                    }
+                })
+                .setPositiveButton("启用", new DialogInterface.OnClickListener()
+                {
+                    @Override
+                    public void onClick(DialogInterface d, int w)
+                    {
+                        sp.edit().putBoolean("winAdapt", true).putBoolean("winAdaptAskDone", true).apply();
+                        applyWindowAdapt();
+                    }
+                })
+                .show();
         }
         catch (Throwable ignored)
         {
