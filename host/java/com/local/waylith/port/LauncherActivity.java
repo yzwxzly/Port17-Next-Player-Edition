@@ -137,6 +137,7 @@ public final class LauncherActivity extends Activity
     private boolean landTwoLists;
     private static final java.nio.charset.Charset ZIP_CS = java.nio.charset.Charset.forName("GB18030");
     private List<String> importPackOrder;
+    private android.app.ProgressDialog importPd;
     private boolean importPackRules;
     private int dragFromTab;
     private int modFilter;
@@ -8544,8 +8545,36 @@ public final class LauncherActivity extends Activity
         return n;
     }
 
+    private void setImportProgress(final String m)
+    {
+        final android.app.ProgressDialog p = importPd;
+        if (p != null)
+        {
+            ui.post(new Runnable()
+            {
+                @Override
+                public void run()
+                {
+                    try
+                    {
+                        p.setMessage(m);
+                    }
+                    catch (Throwable ignored)
+                    {
+                    }
+                }
+            });
+        }
+    }
+
     private void importModZips(final List<Uri> uris)
     {
+        final android.app.ProgressDialog pd = new android.app.ProgressDialog(this);
+        pd.setTitle("正在导入模组");
+        pd.setMessage("正在读取 zip…");
+        pd.setCancelable(false);
+        pd.show();
+        importPd = pd;
         new Thread(new Runnable()
         {
             @Override
@@ -8590,6 +8619,17 @@ public final class LauncherActivity extends Activity
                         {
                             applied = applyPackOrder(packOrder);
                         }
+                        try
+                        {
+                            if (importPd != null)
+                            {
+                                importPd.dismiss();
+                            }
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
+                        importPd = null;
                         String s = "导入完成：新增 " + okf + "，更新 " + updf + "，失败 " + failf
                             + ((applied || packRules) ? "\n\n其中包含的模组以及社区规则均已导入并自动启用社区规则。" : "\n\n新模组在「未启用」里，去勾上再「保存应用」。")
                             + msgs;
@@ -8674,6 +8714,7 @@ public final class LauncherActivity extends Activity
         List<String> nested = new ArrayList<String>();
         try
         {
+            setImportProgress("正在读取 " + zipFile.getName() + " …");
             ZipInputStream zin = new ZipInputStream(new FileInputStream(zipFile), ZIP_CS);
             ZipEntry e;
             while ((e = zin.getNextEntry()) != null)
@@ -8775,6 +8816,7 @@ public final class LauncherActivity extends Activity
             {
                 if (depth < 2 && !nested.isEmpty())
                 {
+                    setImportProgress("发现内层压缩包，正在解出…");
                     for (int i = 0; i < nested.size(); i++)
                     {
                         File inner = new File(ext, ".import-inner-" + System.currentTimeMillis() + ".zip");
@@ -8834,10 +8876,13 @@ public final class LauncherActivity extends Activity
                     finalRoots.add(r);
                 }
             }
-            for (String root : finalRoots)
+            setImportProgress("找到 " + finalRoots.size() + " 个模组，开始导入…");
+            for (int ri = 0; ri < finalRoots.size(); ri++)
             {
+                String root = finalRoots.get(ri);
                 try
                 {
+                    setImportProgress("正在导入 " + (ri + 1) + " / " + finalRoots.size() + " …");
                     String outcome = importZipRoot(zipFile, root, label, modsDir);
                     if (outcome == null)
                     {
@@ -8847,10 +8892,12 @@ public final class LauncherActivity extends Activity
                     else if (outcome.startsWith("U:"))
                     {
                         counts[1]++;
+                        setImportProgress("已更新 " + (ri + 1) + " / " + finalRoots.size() + "：" + outcome.substring(2));
                     }
                     else
                     {
                         counts[0]++;
+                        setImportProgress("已导入 " + (ri + 1) + " / " + finalRoots.size() + "：" + outcome.substring(2));
                     }
                 }
                 catch (Exception ex)
