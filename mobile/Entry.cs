@@ -96,6 +96,7 @@ namespace PortMobile
 			// VersionNotice.Tell(); — moved to the launcher: the adapted range is shown on its home page;
 			// the in-game dialog was dismissed on every launch even on a supported 1.7 build (user, 2026-12-26).
 			UpdateNotice.AtMainMenu();
+			PortTools.NotifyGameReady();
 		}
 
 		private static bool menuTimed;
