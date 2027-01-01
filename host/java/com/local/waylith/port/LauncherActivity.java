@@ -5460,7 +5460,7 @@ public final class LauncherActivity extends Activity
         final String[][] builtin = {
             { "ruleKeepHead", "放在 Core 前面的模组保持在最前" },
             { "ruleOfficial", "官方顺序：Core → Royalty → Ideology → Biotech → Anomaly → Odyssey" },
-            { "ruleHarmony", "Harmony 排在官方内容之后" },
+            { "ruleHarmony", "Harmony 按自身声明排（loadBefore Core 时放在官方前，Harmony 3.x 就是）" },
             { "ruleDeps", "依赖的模组排在前面" },
             { "ruleLoad", "loadAfter / loadBefore（含 force 版本）" },
             { "ruleCommunity", "社区规则（game/communityRules.json）" }
@@ -5722,6 +5722,12 @@ public final class LauncherActivity extends Activity
     {
         List<String> cur = new ArrayList<String>(order);
         List<String> fixed = new ArrayList<String>();
+        Mod hm = byId(HARMONY);
+        boolean harmonyFirst = cur.contains(HARMONY) && hm != null && (hm.before.contains(OFFICIAL) || hm.forceBefore.contains(OFFICIAL));
+        if (harmonyFirst)
+        {
+            fixed.add(HARMONY);
+        }
         if (cur.contains(OFFICIAL))
         {
             fixed.add(OFFICIAL);
@@ -5733,7 +5739,7 @@ public final class LauncherActivity extends Activity
                 fixed.add(dlc);
             }
         }
-        if (cur.contains(HARMONY))
+        if (!harmonyFirst && cur.contains(HARMONY))
         {
             fixed.add(HARMONY);
         }
@@ -5844,6 +5850,12 @@ public final class LauncherActivity extends Activity
         {
             next.add(at++, h);
         }
+        Mod hm2 = byId(HARMONY);
+        boolean harmonyBefore = hasHarmony && hm2 != null && (hm2.before.contains(OFFICIAL) || hm2.forceBefore.contains(OFFICIAL));
+        if (rHarmony && hasHarmony && harmonyBefore)
+        {
+            next.add(at++, HARMONY);
+        }
         if (hasCore)
         {
             next.add(at++, OFFICIAL);
@@ -5855,7 +5867,7 @@ public final class LauncherActivity extends Activity
                 next.add(at++, dlcOn.get(di));
             }
         }
-        if (rHarmony && hasHarmony)
+        if (rHarmony && hasHarmony && !harmonyBefore)
         {
             next.add(at++, HARMONY);
         }
