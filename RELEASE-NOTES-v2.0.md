@@ -3,7 +3,7 @@
 **版本**：versionName 2.0 / versionCode 2000（上一版 0.2.2 / 202）
 **适配**：RimWorld 1.7.5041（同 1.7.x 适配范围 1.7.4982–1.7.5041）
 **APK**：`Port17-RimDuck-v2.0.apk`
-**SHA-256**：`c674564e40ebeb40a65bda72bdd09d67a4cb728e32538c19d5ee24cc33357aae`
+**SHA-256**：`e983be02df0284db04ffc9bb0d031e5ccded082b29c2a6bcb51f01f91c39645b`
 
 **作者与分工**：本项目由用户（作者）与 DeepSeek 共同完成——**全部代码工作由 DeepSeek 负责，全部实机测试由作者负责**。
 
