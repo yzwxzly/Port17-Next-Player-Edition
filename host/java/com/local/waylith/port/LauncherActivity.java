@@ -150,6 +150,8 @@ public final class LauncherActivity extends Activity
     private static final int REQ_BORDER = 4101;
     private static final int REQ_CURSOR = 4102;
     private static final int REQ_MOD_ZIP = 4103;
+    private static final int REQ_THEME_ZIP = 4110;
+    private static final int REQ_IMPORT_GAME = 4111;
     private static final int REQ_MOD_TREE = 4104;
     private static final int REQ_RML_EXPORT = 4110;
     private static final int REQ_RML_IMPORT = 4111;
@@ -211,15 +213,34 @@ public final class LauncherActivity extends Activity
     private FrameLayout uiRoot;
     private FrameLayout wsOverlay;
     private android.widget.ScrollView wsScroll;
+    private android.widget.ScrollView wsDetailScroll;
     private LinearLayout wsContent;
     private LinearLayout wsList;
     private LinearLayout wsDetail;
     private TextView wsStatusPage;
     private android.widget.EditText wsQueryBox;
+    private android.widget.CheckBox wsDirectBox;
+    private android.widget.EditText wsDlgQuery;
+    private TextView wsDlgSearchBtn;
+    private TextView[] wsRangeChips;
+    private TextView[] wsDlgRangeChips;
+    private TextView[] wsSortChips;
+    private TextView[] wsDlgSortChips;
     private TextView wsMoreBtn;
     private boolean wsInDetail;
+    private int wsSavedScrollY;
+    private boolean wsRestoreScroll;
+    private String wsAnchorId = "";
+    private int wsAnchorViewportOffset;
+    private String wsListStatus = "";
+    private WsCollection wsCollection;
+    private boolean wsReturnToCollection;
+    private android.app.AlertDialog wsCollectionMainDlg;
+    private android.app.AlertDialog wsCollectionDetailDlg;
     private String wsSortState = "trend";
     private int wsDaysState = 7;
+    private final java.util.LinkedHashSet<String> wsTags = new java.util.LinkedHashSet<String>();
+    private TextView wsTagBtn;
     private String wsLastQuery = "";
     private int wsLastPage = 1;
     private TextView wsDescTv;
@@ -273,6 +294,7 @@ public final class LauncherActivity extends Activity
     {
         super.onCreate(state);
         bigIcons = getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("bigIcons", false);
+        dragHoldMs = getSharedPreferences("launcher", MODE_PRIVATE).getInt("dragHoldMs", 100);
         uiDp = getSharedPreferences("launcher", MODE_PRIVATE).getFloat("uiDp", 1f);
         if (uiDp < 0.6f || uiDp > 1.4f)
         {
@@ -377,22 +399,38 @@ public final class LauncherActivity extends Activity
 
     // ---- colours: 泰南风 — the game's dark panel, gold-brown buttons, warm text ----
 
-    private static final int C_BG = 0xFF0A0C0F;
-    private static final int C_CARD = 0xFF15181D;
-    private static final int C_CARD2 = 0xFF0F1216;
-    private static final int C_LINE = 0xFF2A3038;
-    private static final int C_LINE2 = 0xFF4A5560;
-    private static final int C_TEXT = 0xFFEDE6D6;
-    private static final int C_MUTED = 0xFF98A1AB;
-    private static final int C_GOLD = 0xFFC9A45F;
-    private static final int C_GOLD_BG = 0xFF6B5330;
-    private static final int C_GOLD_HI = 0xFFA58B5C;
-    private static final int C_GOLD_LO = 0xFF3A2B16;
-    private static final int C_OPT_FILL = 0xFF363636;
-    private static final int C_OPT_LINE = 0xFF6E6E70;
-    private static final int C_GREEN = 0xFF8FB66A;
-    private static final int C_WARN = 0xFFE0A46A;
-    private static final int C_BAD = 0xFFD9736B;
+    private static final int D_BG = 0xFF0A0C0F;
+    private static int C_BG = D_BG;
+    private static final int D_CARD = 0xFF15181D;
+    private static int C_CARD = D_CARD;
+    private static final int D_CARD2 = 0xFF0F1216;
+    private static int C_CARD2 = D_CARD2;
+    private static final int D_LINE = 0xFF2A3038;
+    private static int C_LINE = D_LINE;
+    private static final int D_LINE2 = 0xFF4A5560;
+    private static int C_LINE2 = D_LINE2;
+    private static final int D_TEXT = 0xFFEDE6D6;
+    private static int C_TEXT = D_TEXT;
+    private static final int D_MUTED = 0xFF98A1AB;
+    private static int C_MUTED = D_MUTED;
+    private static final int D_GOLD = 0xFFC9A45F;
+    private static int C_GOLD = D_GOLD;
+    private static final int D_GOLD_BG = 0xFF6B5330;
+    private static int C_GOLD_BG = D_GOLD_BG;
+    private static final int D_GOLD_HI = 0xFFA58B5C;
+    private static int C_GOLD_HI = D_GOLD_HI;
+    private static final int D_GOLD_LO = 0xFF3A2B16;
+    private static int C_GOLD_LO = D_GOLD_LO;
+    private static final int D_OPT_FILL = 0xFF363636;
+    private static int C_OPT_FILL = D_OPT_FILL;
+    private static final int D_OPT_LINE = 0xFF6E6E70;
+    private static int C_OPT_LINE = D_OPT_LINE;
+    private static final int D_GREEN = 0xFF8FB66A;
+    private static int C_GREEN = D_GREEN;
+    private static final int D_WARN = 0xFFE0A46A;
+    private static int C_WARN = D_WARN;
+    private static final int D_BAD = 0xFFD9736B;
+    private static int C_BAD = D_BAD;
 
     // ---- the screen (portrait, 泰南风 cards; bottom nav: home / mods / tools / directory) ----
 
@@ -441,6 +479,45 @@ public final class LauncherActivity extends Activity
     private int toolTabIndex;
     private View dragHoverView;
     private boolean dragMode;
+    private boolean homeNoGame;
+    private int dragHoldMs;
+    private AlertDialog settingsDialog;
+    private static final int DRAG_HOLD_MS = 330;
+    private static final class ModOrderStep
+    {
+        private final String kind;
+        private final java.util.ArrayList<String> before;
+        private final java.util.ArrayList<String> after;
+
+        private ModOrderStep(String kind, java.util.ArrayList<String> before, java.util.ArrayList<String> after)
+        {
+            this.kind = kind;
+            this.before = before;
+            this.after = after;
+        }
+    }
+
+    private final java.util.ArrayList<ModOrderStep> modHistory = new java.util.ArrayList<ModOrderStep>();
+    private int modHistoryAt;
+    private java.util.ArrayList<String> pendingMoveBefore;
+    private boolean modHistoryApplying;
+    private TextView modUndoBtn, modRedoBtn;
+    private boolean dragAutoScrolling;
+    private float dragAutoX, dragAutoY;
+    private final Runnable dragAutoRunnable = new Runnable()
+    {
+        @Override
+        public void run()
+        {
+            if (!dragAutoScrolling || dragModId == null)
+            {
+                dragAutoScrolling = false;
+                return;
+            }
+            dragAutoScrollStep();
+            ui.postDelayed(this, 16);
+        }
+    };
     private TextView selEnableBtn, selDisableBtn, selDeleteBtn;
     private boolean uiOrientLandscape;
     private TextView orientPortraitChip, orientLandscapeChip;
@@ -477,8 +554,96 @@ public final class LauncherActivity extends Activity
     private long saveBytes, memAvail, memTotal;
     private ActivityManager am;
 
+    private static int themeColor(org.json.JSONObject c, String key, int def)
+    {
+        try
+        {
+            String v = c.optString(key, "");
+            if (v == null)
+            {
+                return def;
+            }
+            v = v.trim();
+            if (v.startsWith("#"))
+            {
+                v = v.substring(1);
+            }
+            if (v.length() == 6)
+            {
+                v = "FF" + v;
+            }
+            if (v.length() == 8)
+            {
+                return (int) Long.parseLong(v, 16);
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
+        return def;
+    }
+
+    private void applyThemeColors()
+    {
+        C_BG = D_BG;
+        C_CARD = D_CARD;
+        C_CARD2 = D_CARD2;
+        C_LINE = D_LINE;
+        C_LINE2 = D_LINE2;
+        C_TEXT = D_TEXT;
+        C_MUTED = D_MUTED;
+        C_GOLD = D_GOLD;
+        C_GOLD_BG = D_GOLD_BG;
+        C_GOLD_HI = D_GOLD_HI;
+        C_GOLD_LO = D_GOLD_LO;
+        C_OPT_FILL = D_OPT_FILL;
+        C_OPT_LINE = D_OPT_LINE;
+        C_GREEN = D_GREEN;
+        C_WARN = D_WARN;
+        C_BAD = D_BAD;
+        try
+        {
+            String name = getSharedPreferences("launcher", MODE_PRIVATE).getString("theme", "");
+            if (name == null || name.length() == 0)
+            {
+                return;
+            }
+            File f = new File(game, "themes/" + name + "/theme.json");
+            if (!f.isFile())
+            {
+                return;
+            }
+            org.json.JSONObject root = new org.json.JSONObject(read(f));
+            org.json.JSONObject c = root.optJSONObject("colors");
+            if (c == null)
+            {
+                return;
+            }
+            C_BG = themeColor(c, "bg", D_BG);
+            C_CARD = themeColor(c, "card", D_CARD);
+            C_CARD2 = themeColor(c, "card2", D_CARD2);
+            C_LINE = themeColor(c, "line", D_LINE);
+            C_LINE2 = themeColor(c, "line2", D_LINE2);
+            C_TEXT = themeColor(c, "text", D_TEXT);
+            C_MUTED = themeColor(c, "muted", D_MUTED);
+            C_GOLD = themeColor(c, "gold", D_GOLD);
+            C_GOLD_BG = themeColor(c, "goldBg", D_GOLD_BG);
+            C_GOLD_HI = themeColor(c, "goldHi", D_GOLD_HI);
+            C_GOLD_LO = themeColor(c, "goldLo", D_GOLD_LO);
+            C_OPT_FILL = themeColor(c, "optFill", D_OPT_FILL);
+            C_OPT_LINE = themeColor(c, "optLine", D_OPT_LINE);
+            C_GREEN = themeColor(c, "green", D_GREEN);
+            C_WARN = themeColor(c, "warn", D_WARN);
+            C_BAD = themeColor(c, "bad", D_BAD);
+        }
+        catch (Throwable ignored)
+        {
+        }
+    }
+
     private View buildUi()
     {
+        applyThemeColors();
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(C_BG);
         uiRoot = root;
@@ -526,13 +691,40 @@ public final class LauncherActivity extends Activity
             root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         root.addView(padOverlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        try
+        {
+            android.graphics.Bitmap tb = loadThemeBackground(land);
+            if (tb != null)
+            {
+                android.graphics.drawable.BitmapDrawable bd = new android.graphics.drawable.BitmapDrawable(getResources(), tb);
+                bd.setColorFilter(0x70FFFFFF, android.graphics.PorterDuff.Mode.MULTIPLY);
+                root.setBackground(bd);
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
         switchTab(0);
         return root;
     }
 
     private View buildHome()
     {
+        homeNoGame = false;
         ScrollView scroll = new ScrollView(this);
+        try
+        {
+            android.graphics.Bitmap themeBmp = loadThemeBackground(landCompact);
+            if (themeBmp != null)
+            {
+                android.graphics.drawable.BitmapDrawable bd = new android.graphics.drawable.BitmapDrawable(getResources(), themeBmp);
+                bd.setColorFilter(0x70FFFFFF, android.graphics.PorterDuff.Mode.MULTIPLY);
+                scroll.setBackground(bd);
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(14), dp(12), dp(14), dp(18));
@@ -568,7 +760,25 @@ public final class LauncherActivity extends Activity
         android.graphics.Bitmap iconBmp = null;
         try
         {
-            java.io.File iconFile = new java.io.File(game, "rimduck_icon.png");
+            java.io.File iconFile = null;
+            String tn = getSharedPreferences("launcher", MODE_PRIVATE).getString("theme", "");
+            if (tn != null && tn.length() > 0)
+            {
+                File td = new File(game, "themes/" + tn);
+                File tm = new File(td, "mascot.png");
+                if (!tm.isFile())
+                {
+                    tm = new File(td, "logo.png");
+                }
+                if (tm.isFile())
+                {
+                    iconFile = tm;
+                }
+            }
+            if (iconFile == null)
+            {
+                iconFile = new java.io.File(game, "rimduck_icon.png");
+            }
             if (iconFile.isFile())
             {
                 iconBmp = android.graphics.BitmapFactory.decodeFile(iconFile.getAbsolutePath());
@@ -602,6 +812,17 @@ public final class LauncherActivity extends Activity
         status = homeSub;
         titles.addView(homeSub);
         head.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView homeSetBtn = btnSmall("设置", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                showPageSettings();
+            }
+        });
+        LinearLayout.LayoutParams homeSetLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        homeSetLp.rightMargin = dp(6);
+        head.addView(homeSetBtn, homeSetLp);
         head.addView(btnBright("关于", new View.OnClickListener()
         {
             @Override
@@ -611,6 +832,35 @@ public final class LauncherActivity extends Activity
             }
         }));
 
+        boolean gameReady = new File(game, "port-setup.txt").isFile() || new File(game, "Assembly-CSharp.dll").isFile();
+        if (!gameReady)
+        {
+            homeNoGame = true;
+            LinearLayout empty = card();
+            empty.addView(tv("尚未添加游戏", 22, C_GOLD, true));
+            empty.addView(tv("这个启动包不含游戏本体。请导入你自己拥有的 RimWorld 1.7 游戏文件（zip 压缩包或文件夹）。\n导入完成前，模组/工具/AI 等游戏相关功能暂不可用。", 12, C_MUTED, false));
+            TextView addGameBtn = btnPrimary("添加游戏", new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    startAddGameImport();
+                }
+            });
+            LinearLayout.LayoutParams agp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
+            agp.topMargin = dp(14);
+            empty.addView(addGameBtn, agp);
+            empty.addView(tv("之后也可以在「工具 → 重新导入游戏」里更换版本，存档/设置/模组会保留。", 11, C_MUTED, false));
+            if (twoCol)
+            {
+                colL.addView(empty);
+            }
+            else
+            {
+                body.addView(empty);
+            }
+            return scroll;
+        }
         // 当前实例
         LinearLayout card = card();
         LinearLayout line = row();
@@ -846,6 +1096,54 @@ public final class LauncherActivity extends Activity
             }
         });
         l1.addView(health);
+        modUndoBtn = btnSmall("↶ 回退", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                undoModOrder();
+            }
+        });
+        modUndoBtn.setOnLongClickListener(new View.OnLongClickListener()
+        {
+            @Override
+            public boolean onLongClick(View v)
+            {
+                modHistoryScopeDialog(true);
+                return true;
+            }
+        });
+        l1.addView(modUndoBtn);
+        modRedoBtn = btnSmall("↷ 前进", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                redoModOrder();
+            }
+        });
+        modRedoBtn.setOnLongClickListener(new View.OnLongClickListener()
+        {
+            @Override
+            public boolean onLongClick(View v)
+            {
+                modHistoryScopeDialog(false);
+                return true;
+            }
+        });
+        l1.addView(modRedoBtn);
+        TextView modSetBtn = btnSmall("设置", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                showPageSettings();
+            }
+        });
+        LinearLayout.LayoutParams modSetLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        modSetLp.leftMargin = dp(6);
+        l1.addView(modSetBtn, modSetLp);
+        updateModHistoryButtons();
         top.addView(l1, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout actions = row();
         actions.setPadding(0, dp(6), 0, 0);
@@ -884,7 +1182,7 @@ public final class LauncherActivity extends Activity
                     dragBtn.setText(dragMode ? "拖动：开" : "拖动");
                     dragBtn.setTextColor(dragMode ? C_GOLD : C_TEXT);
                 }
-                toast(dragMode ? "拖动模式：按住任意一行上下拖，松手放下" : "拖动模式已关");
+                toast(dragMode ? "拖动模式：直接拖动；单击不打开详情，双击启停" : "拖动模式已关");
                 if (modAdapter != null)
                 {
                     modAdapter.notifyDataSetChanged();
@@ -1194,7 +1492,7 @@ public final class LauncherActivity extends Activity
         sbp.topMargin = dp(6);
         root.addView(selBar, sbp);
 
-        TextView hintTv = tv("长按模组可单独调整排序 · 单击查看简介 · 双击启用 / 停用", 11, C_MUTED, false);
+        TextView hintTv = tv("单击简介 · 双击启用 / 停用 · 长按可调整排序 · 拖动模式下直接拖动（单击不打开详情）", 11, C_MUTED, false);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hp.topMargin = dp(6);
         if (!landCompact)
@@ -1487,6 +1785,18 @@ public final class LauncherActivity extends Activity
         root.setPadding(dp(14), dp(10), dp(14), 0);
         LinearLayout head = row();
         head.addView(tv("工具", 16, C_TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView toolSetBtn = btnTab("设置", false, new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                showPageSettings();
+            }
+        });
+        toolSetBtn.setMinWidth(dp(58));
+        toolSetBtn.setGravity(Gravity.CENTER);
+        head.addView(toolSetBtn);
+        toolSetBtn = null;
         toolSortBtn = btnTab("排序", false, new View.OnClickListener()
         {
             @Override
@@ -1856,6 +2166,17 @@ public final class LauncherActivity extends Activity
             }
         }), btnWeight());
         c.addView(r);
+        LinearLayout rv = row();
+        rv.setPadding(0, dp(6), 0, 0);
+        rv.addView(btnBox("贴图显存排行 / 压缩对比…", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                ddsVramReport();
+            }
+        }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)));
+        c.addView(rv);
         ddsStatus = tv("", 11, C_MUTED, false);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         p.topMargin = dp(4);
@@ -2060,6 +2381,216 @@ public final class LauncherActivity extends Activity
                 }
             }
         }, "dds-run").start();
+    }
+
+    private static final class TexStat
+    {
+        String mod = "";
+        String rel = "";
+        int w;
+        int h;
+        int colorType;
+        long pngSize;
+        long vram;
+        long dds;
+        boolean hasDds;
+    }
+
+    private static boolean texReadPng(File f, TexStat st)
+    {
+        byte[] b = new byte[33];
+        java.io.FileInputStream in = null;
+        try
+        {
+            in = new java.io.FileInputStream(f);
+            int n = 0;
+            while (n < b.length)
+            {
+                int r = in.read(b, n, b.length - n);
+                if (r <= 0)
+                {
+                    break;
+                }
+                n += r;
+            }
+            if (n < 26 || (b[0] & 255) != 0x89 || b[1] != 'P' || b[2] != 'N' || b[3] != 'G')
+            {
+                return false;
+            }
+            st.w = ((b[16] & 255) << 24) | ((b[17] & 255) << 16) | ((b[18] & 255) << 8) | (b[19] & 255);
+            st.h = ((b[20] & 255) << 24) | ((b[21] & 255) << 16) | ((b[22] & 255) << 8) | (b[23] & 255);
+            st.colorType = b[25] & 255;
+            return st.w > 0 && st.h > 0;
+        }
+        catch (Throwable e)
+        {
+            return false;
+        }
+        finally
+        {
+            if (in != null)
+            {
+                try
+                {
+                    in.close();
+                }
+                catch (Throwable ignored)
+                {
+                }
+            }
+        }
+    }
+
+    private static void texScan(File modRoot, File modDir, File dir, final java.util.List<TexStat> out, final long[] totals)
+    {
+        File[] fs = dir.listFiles();
+        if (fs == null)
+        {
+            return;
+        }
+        for (int i = 0; i < fs.length; i++)
+        {
+            File f = fs[i];
+            if (f.isDirectory())
+            {
+                texScan(modRoot, modDir, f, out, totals);
+                continue;
+            }
+            String name = f.getName();
+            if (!name.toLowerCase(Locale.US).endsWith(".png"))
+            {
+                continue;
+            }
+            TexStat st = new TexStat();
+            if (!texReadPng(f, st))
+            {
+                continue;
+            }
+            st.mod = modDir.getName();
+            st.rel = f.getAbsolutePath().substring(modRoot.getAbsolutePath().length() + 1);
+            st.pngSize = f.length();
+            boolean alpha = st.colorType == 4 || st.colorType == 6;
+            long px = (long) st.w * (long) st.h;
+            st.vram = px * 4L * 4L / 3L;
+            st.dds = (px * (alpha ? 1L : 1L) + 8L * 8L - 1L) / 64L * 16L; // placeholder, replaced below
+            long bw = (st.w + 3L) / 4L;
+            long bh = (st.h + 3L) / 4L;
+            st.dds = bw * bh * (alpha ? 16L : 8L);
+            st.dds = st.dds * 4L / 3L;
+            st.hasDds = new File(f.getParentFile(), name.substring(0, name.length() - 4) + ".dds").isFile();
+            out.add(st);
+            totals[0]++;
+            totals[1] += st.vram;
+            totals[2] += st.dds;
+        }
+    }
+
+    private void ddsVramReport()
+    {
+        final File modsDir = new File(game, "Mods");
+        if (!modsDir.isDirectory())
+        {
+            toast("没有 Mods 文件夹（先导入游戏/安装模组）");
+            return;
+        }
+        final android.app.ProgressDialog pd = new android.app.ProgressDialog(this);
+        pd.setMessage("正在扫描模组贴图（只读 PNG 头部）…");
+        pd.setCancelable(false);
+        pd.show();
+        new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                final java.util.List<TexStat> all = new java.util.ArrayList<TexStat>();
+                final long[] totals = new long[3];
+                Throwable error = null;
+                try
+                {
+                    File[] mods = modsDir.listFiles();
+                    if (mods != null)
+                    {
+                        for (int i = 0; i < mods.length; i++)
+                        {
+                            if (mods[i].isDirectory())
+                            {
+                                texScan(modsDir, mods[i], mods[i], all, totals);
+                            }
+                        }
+                    }
+                    java.util.Collections.sort(all, new java.util.Comparator<TexStat>()
+                    {
+                        @Override
+                        public int compare(TexStat a, TexStat b)
+                        {
+                            return a.vram > b.vram ? -1 : (a.vram < b.vram ? 1 : 0);
+                        }
+                    });
+                }
+                catch (Throwable e)
+                {
+                    error = e;
+                }
+                final Throwable ferr = error;
+                runOnUiThread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        try
+                        {
+                            pd.dismiss();
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
+                        if (ferr != null)
+                        {
+                            toast("扫描失败：" + ferr.getMessage());
+                            return;
+                        }
+                        if (all.size() == 0)
+                        {
+                            toast("Mods 里没有找到可读的 PNG 贴图");
+                            return;
+                        }
+                        StringBuilder b = new StringBuilder();
+                        b.append("共 ").append(totals[0]).append(" 张 PNG，估算显存 ").append(mbText(totals[1])).append("；转 DDS 后约 ").append(mbText(totals[2])).append("。\n");
+                        b.append("估算含 mipmap（约 1.33 倍）；无透明通道按 BC1、有透明按 BC3；实际以转换结果为准。\n\n");
+                        int n = Math.min(30, all.size());
+                        for (int i = 0; i < n; i++)
+                        {
+                            TexStat st = all.get(i);
+                            b.append("#").append(i + 1).append("  ").append(st.mod).append(" / ").append(st.rel).append("\n");
+                            b.append("    ").append(st.w).append("x").append(st.h).append(" · PNG ").append(mbText(st.pngSize)).append(" · 显存≈").append(mbText(st.vram)).append(" → DDS≈").append(mbText(st.dds)).append(st.hasDds ? "（已有 DDS）" : "").append("\n");
+                        }
+                        if (all.size() > n)
+                        {
+                            b.append("\n其余 ").append(all.size() - n).append(" 张略。");
+                        }
+                        TextView msg = tv(b.toString(), 11, C_TEXT, false);
+                        msg.setTextIsSelectable(true);
+                        ScrollView sv = new ScrollView(LauncherActivity.this);
+                        sv.addView(msg);
+                        new AlertDialog.Builder(LauncherActivity.this)
+                            .setTitle("贴图显存排行 / 压缩对比")
+                            .setView(sv)
+                            .setPositiveButton("好", null)
+                            .show();
+                    }
+                });
+            }
+        }, "PortTexVram").start();
+    }
+
+    private static String mbText(long bytes)
+    {
+        double mb = bytes / 1048576.0;
+        if (mb >= 100.0)
+        {
+            return String.format(Locale.US, "%.0f MB", mb);
+        }
+        return String.format(Locale.US, "%.1f MB", mb);
     }
 
     private void ddsClean()
@@ -2332,8 +2863,114 @@ public final class LauncherActivity extends Activity
         });
         launcherCard.addView(winBox);
         launcherCard.addView(tv("仅 1.7.5028+ 需要；关闭时把 PortWindowing.dll 改名成 .off（下次启动游戏生效）", 11, C_MUTED, false));
+        View updDll = btnBox("更新移植层 DLL（来自 APK）", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                updatePayloadDlls();
+            }
+        });
+        LinearLayout.LayoutParams upddlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        upddlp.topMargin = dp(8);
+        launcherCard.addView(updDll, upddlp);
+        launcherCard.addView(tv("把 APK 里带的 PortHooks.dll / PortMobile.dll / PortWindowing.dll 复制到游戏目录；装新 APK 后点一下即可（重启游戏生效，不动模组与存档）", 11, C_MUTED, false));
+        View reimp = btnBox("重新导入游戏", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                reimportGame();
+            }
+        });
+        LinearLayout.LayoutParams reimpp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        reimpp.topMargin = dp(8);
+        launcherCard.addView(reimp, reimpp);
         refreshLauncherDp();
         return launcherCard;
+    }
+
+    private void reimportGame()
+    {
+        try
+        {
+            Intent i = new Intent(this, ReimportActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        }
+        catch (Throwable t)
+        {
+            toast("打不开「重新导入游戏」：" + t);
+        }
+    }
+
+    private void updatePayloadDlls()
+    {
+        toast("正在更新移植层 DLL…");
+        new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                int n = 0;
+                String err = null;
+                try
+                {
+                    java.io.InputStream in = getAssets().open("payload.zip");
+                    java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(in);
+                    java.util.zip.ZipEntry e;
+                    while ((e = zin.getNextEntry()) != null)
+                    {
+                        String name = e.getName();
+                        if (name.equals("game/PortHooks.dll") || name.equals("game/PortMobile.dll") || name.equals("game/PortWindowing.dll") || name.equals("game/0PrepatcherAPI.dll"))
+                        {
+                            File out = new File(game, name.substring(5));
+                            File par = out.getParentFile();
+                            if (par != null)
+                            {
+                                par.mkdirs();
+                            }
+                            java.io.FileOutputStream fo = new java.io.FileOutputStream(out);
+                            byte[] buf = new byte[8192];
+                            int r;
+                            while ((r = zin.read(buf)) > 0)
+                            {
+                                fo.write(buf, 0, r);
+                            }
+                            fo.close();
+                            n++;
+                        }
+                    }
+                    zin.close();
+                }
+                catch (Exception ex)
+                {
+                    err = ex.getMessage();
+                }
+                final int nf = n;
+                final String ef = err;
+                ui.post(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        try
+                        {
+                            if (ef != null)
+                            {
+                                toast("更新失败：" + ef);
+                                return;
+                            }
+                            loadAsync();
+                            toast("已更新 " + nf + " 个移植层 DLL（重启游戏生效）");
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
+                    }
+                });
+            }
+        }, "payload-dll-update").start();
     }
 
     private View toolUi()
@@ -2870,22 +3507,877 @@ public final class LauncherActivity extends Activity
         return dirs;
     }
 
+    private Runnable settingsAct(final int code)
+    {
+        return new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                settingsRun(code);
+            }
+        };
+    }
+
+    private void settingsRun(int code)
+    {
+        switch (code)
+        {
+            case 1:
+                switchTab(2);
+                break;
+            case 2:
+                switchTab(3);
+                break;
+            case 3:
+                rulesCenter();
+                break;
+            case 4:
+                smartSort();
+                break;
+            case 5:
+                snapshotChoice();
+                break;
+            case 6:
+                importMenu();
+                break;
+            case 7:
+                checkWorkshopUpdates();
+                break;
+            case 8:
+                showCredits();
+                break;
+            case 9:
+                showLogs();
+                break;
+            case 10:
+                shareLogs();
+                break;
+            case 11:
+                reimportGame();
+                break;
+            case 12:
+                updatePayloadDlls();
+                break;
+            case 13:
+                openWorkshopDialog();
+                break;
+            case 14:
+                trOpenTerms();
+                break;
+            case 15:
+                aiRecordsDialog(false);
+                break;
+            case 16:
+                checkMissingPrereqs();
+                break;
+            case 17:
+                modBackupDialog();
+                break;
+            case 18:
+                themeDialog();
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void addSettingsRow(LinearLayout parent, String label, String sub, final Runnable action)
+    {
+        LinearLayout row = row();
+        row.setPadding(0, dp(8), 0, dp(8));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(tv(label, 13, C_TEXT, false));
+        if (sub != null && sub.length() > 0)
+        {
+            col.addView(tv(sub, 11, C_MUTED, false));
+        }
+        row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(tv("›", 18, C_MUTED, false));
+        row.setOnClickListener(new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                try
+                {
+                    if (settingsDialog != null)
+                    {
+                        settingsDialog.dismiss();
+                    }
+                }
+                catch (Throwable ignored)
+                {
+                }
+                if (action != null)
+                {
+                    action.run();
+                }
+            }
+        });
+        parent.addView(row);
+        parent.addView(divider());
+    }
+
+    private void addSettingsGroup(LinearLayout parent, String title, String[] labels, String[] subs, Runnable[] actions, boolean expanded)
+    {
+        final LinearLayout child = new LinearLayout(this);
+        child.setOrientation(LinearLayout.VERTICAL);
+        child.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < labels.length; i++)
+        {
+            addSettingsRow(child, labels[i], subs != null && i < subs.length ? subs[i] : "", actions != null && i < actions.length ? actions[i] : null);
+        }
+        if ("模组与排序".equals(title))
+        {
+            addDragHoldSetting(child);
+            addBigIconsSetting(child);
+        }
+        final TextView head = tv((expanded ? "▾ " : "▸ ") + title, 13, C_GOLD, true);
+        head.setPadding(0, dp(10), 0, dp(4));
+        head.setOnClickListener(new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                boolean open = child.getVisibility() != View.VISIBLE;
+                child.setVisibility(open ? View.VISIBLE : View.GONE);
+                head.setText((open ? "▾ " : "▸ ") + head.getText().toString().substring(2));
+            }
+        });
+        parent.addView(head);
+        parent.addView(child);
+    }
+
+    private void checkMissingPrereqs()
+    {
+        final java.util.LinkedHashSet<String> missing = new java.util.LinkedHashSet<String>();
+        final java.util.LinkedHashSet<String> disabled = new java.util.LinkedHashSet<String>();
+        for (int i = 0; i < order.size(); i++)
+        {
+            Mod m = byId(order.get(i));
+            if (m == null)
+            {
+                continue;
+            }
+            for (String dep : m.deps)
+            {
+                if (dep == null || dep.equals(m.id) || isCore(dep))
+                {
+                    continue;
+                }
+                Mod d = byId(dep);
+                if (d == null)
+                {
+                    missing.add(dep);
+                }
+                else if (!order.contains(dep))
+                {
+                    disabled.add(dep);
+                }
+            }
+        }
+        StringBuilder b = new StringBuilder();
+        if (missing.isEmpty() && disabled.isEmpty())
+        {
+            b.append("已启用模组的前置都齐了（本地已装且已启用）。");
+        }
+        if (!missing.isEmpty())
+        {
+            b.append("本地未安装（").append(missing.size()).append("）：\n");
+            int n = 0;
+            for (String id : missing)
+            {
+                if (n++ >= 40)
+                {
+                    b.append("…还有更多\n");
+                    break;
+                }
+                b.append("  · ").append(id).append("\n");
+            }
+            b.append("\n");
+        }
+        if (!disabled.isEmpty())
+        {
+            b.append("已安装但未启用（").append(disabled.size()).append("）：\n");
+            int n = 0;
+            for (String id : disabled)
+            {
+                if (n++ >= 40)
+                {
+                    b.append("…还有更多\n");
+                    break;
+                }
+                b.append("  · ").append(id).append("\n");
+            }
+            b.append("\n");
+        }
+        b.append("\n「未安装」的需要去工坊/导入补上；「已装未启用」的可以一键启用。");
+        AlertDialog.Builder ab = new AlertDialog.Builder(this)
+            .setTitle("检查缺失前置")
+            .setMessage(b.toString())
+            .setPositiveButton(missing.isEmpty() ? "好" : "在工坊搜索", missing.isEmpty() ? null : new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int which)
+                {
+                    try
+                    {
+                        openWorkshopDialog();
+                        toast("请在工坊搜索框输入缺失的模组名 / packageId");
+                    }
+                    catch (Throwable ignored)
+                    {
+                    }
+                }
+            });
+        if (!disabled.isEmpty())
+        {
+            ab.setNegativeButton("启用已装前置", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int which)
+                {
+                    for (String id : disabled)
+                    {
+                        if (!order.contains(id))
+                        {
+                            order.add(id);
+                        }
+                    }
+                    dirty = true;
+                    precheck();
+                    refreshLists();
+                    refreshHome();
+                    toast("已启用 " + disabled.size() + " 个已装前置");
+                }
+            });
+        }
+        ab.show();
+    }
+
+    private void addLauncherRealSettings(LinearLayout parent)
+    {
+        parent.addView(tv("启动器界面（真实设置，改了会重新载入）", 13, C_GOLD, true));
+        final float[] dpVals = new float[] { 0.85f, 0.92f, 1.00f, 1.10f, 1.20f };
+        LinearLayout lrow = row();
+        lrow.setPadding(0, dp(4), 0, 0);
+        for (int i = 0; i < dpVals.length; i++)
+        {
+            final float v = dpVals[i];
+            TextView c = chip(Math.round(v * 100) + "%", new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View view)
+                {
+                    setLauncherDp(v);
+                }
+            });
+            styleChip(c, Math.abs(v - uiDp) < 0.005f);
+            lrow.addView(c, btnSmallWeight());
+        }
+        parent.addView(lrow);
+        LinearLayout orow = row();
+        orow.setPadding(0, dp(4), 0, 0);
+        TextView portrait = chip("竖屏", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View view)
+            {
+                setLauncherOrient(false);
+            }
+        });
+        styleChip(portrait, !uiOrientLandscape);
+        TextView landscape = chip("横屏", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View view)
+            {
+                setLauncherOrient(true);
+            }
+        });
+        styleChip(landscape, uiOrientLandscape);
+        orow.addView(portrait, btnSmallWeight());
+        orow.addView(landscape, btnSmallWeight());
+        parent.addView(orow);
+        final CheckBox winBox = new CheckBox(this);
+        winBox.setText("1.7.5028+ 全屏窗口适配（PortWindowing）");
+        winBox.setTextColor(C_TEXT);
+        winBox.setTextSize(12);
+        winBox.setChecked(getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("winAdapt", true));
+        winBox.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener()
+        {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean on)
+            {
+                getSharedPreferences("launcher", MODE_PRIVATE).edit().putBoolean("winAdapt", on).putBoolean("winAdaptAskDone", true).apply();
+                applyWindowAdapt();
+                toast(on ? "已启用窗口适配（PortWindowing）" : "已关闭窗口适配（PortWindowing）");
+            }
+        });
+        parent.addView(winBox);
+        parent.addView(tv("启动器界面大小 / 方向点选后立即重新载入；窗口适配改完下次启动游戏生效。", 11, C_MUTED, false));
+        parent.addView(divider());
+    }
+
+    private void addBigIconsSetting(LinearLayout parent)
+    {
+        final CheckBox cb = new CheckBox(this);
+        cb.setText("模组页使用大图标（小图 / 大图）");
+        cb.setTextColor(C_TEXT);
+        cb.setTextSize(12);
+        cb.setChecked(bigIcons);
+        cb.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener()
+        {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean on)
+            {
+                bigIcons = on;
+                getSharedPreferences("launcher", MODE_PRIVATE).edit().putBoolean("bigIcons", on).apply();
+                if (iconBtn != null)
+                {
+                    iconBtn.setText(on ? "图标：大图" : "图标：小图");
+                }
+                if (modAdapter != null)
+                {
+                    modAdapter.notifyDataSetChanged();
+                }
+                if (modAdapter2 != null)
+                {
+                    modAdapter2.notifyDataSetChanged();
+                }
+                toast(on ? "模组图标：大图" : "模组图标：小图");
+            }
+        });
+        parent.addView(cb);
+    }
+
+    private String readMobileValue(String key, String def)
+    {
+        try
+        {
+            File f = new File(game, "mobile.txt");
+            if (!f.isFile())
+            {
+                return def;
+            }
+            String[] lines = read(f).split("\n");
+            for (int i = 0; i < lines.length; i++)
+            {
+                String s = lines[i].trim();
+                if (s.startsWith(key + "="))
+                {
+                    return s.substring(key.length() + 1).trim();
+                }
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
+        return def;
+    }
+
+    private void setMobileValue(String key, String value)
+    {
+        try
+        {
+            File f = new File(game, "mobile.txt");
+            StringBuilder b = new StringBuilder();
+            boolean had = false;
+            if (f.isFile())
+            {
+                String[] lines = read(f).split("\n");
+                for (int i = 0; i < lines.length; i++)
+                {
+                    String s = lines[i].trim();
+                    if (s.length() == 0)
+                    {
+                        continue;
+                    }
+                    if (s.startsWith(key + "="))
+                    {
+                        b.append(key).append("=").append(value).append("\n");
+                        had = true;
+                    }
+                    else
+                    {
+                        b.append(s).append("\n");
+                    }
+                }
+            }
+            if (!had)
+            {
+                b.append(key).append("=").append(value).append("\n");
+            }
+            if (write(f, b.toString()))
+            {
+                toast("已写入 mobile.txt：" + key + "=" + value + "（下次启动游戏生效）");
+            }
+            else
+            {
+                toast("写 mobile.txt 失败");
+            }
+        }
+        catch (Throwable e)
+        {
+            toast("写入失败：" + e.getMessage());
+        }
+    }
+
+    private LinearLayout addCollapsibleSettings(LinearLayout parent, final String title)
+    {
+        final LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setVisibility(View.GONE);
+        final TextView head = btnBox(title + " ▾", null);
+        head.setOnClickListener(new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                boolean show = content.getVisibility() != View.VISIBLE;
+                content.setVisibility(show ? View.VISIBLE : View.GONE);
+                head.setText(title + (show ? " ▴" : " ▾"));
+            }
+        });
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        hp.topMargin = dp(6);
+        parent.addView(head, hp);
+        parent.addView(content);
+        return content;
+    }
+
+    private void addHudRegionRealSettings(LinearLayout parent)
+    {
+        final String[] keys = new String[] { "hudMain", "hudRes", "hudArch" };
+        final String[] labels = new String[] { "HUD 主界面缩放（hudMain）", "HUD 资源/信息缩放（hudRes）", "HUD 建筑/指令缩放（hudArch）" };
+        final float[] vals = new float[] { 0.80f, 0.90f, 1.00f, 1.10f, 1.20f, 1.30f };
+        for (int qi = 0; qi < keys.length; qi++)
+        {
+            final String key = keys[qi];
+            parent.addView(tv(labels[qi], 13, C_GOLD, true));
+            final TextView[] cs = new TextView[vals.length];
+            LinearLayout r = row();
+            r.setPadding(0, dp(4), 0, 0);
+            for (int i = 0; i < vals.length; i++)
+            {
+                final float v = vals[i];
+                cs[i] = chip(padFmt(v) + "x", new View.OnClickListener()
+                {
+                    @Override
+                    public void onClick(View view)
+                    {
+                        setPortUiValue(key, padFmt(v));
+                        float cur = portUiValue(key, 1f);
+                        for (int k = 0; k < vals.length; k++)
+                        {
+                            styleChip(cs[k], Math.abs(vals[k] - cur) < 0.011f);
+                        }
+                        toast(key + "：" + padFmt(v) + "x（下次启动游戏生效）");
+                    }
+                });
+                r.addView(cs[i], btnSmallWeight());
+            }
+            parent.addView(r);
+            float cur = portUiValue(key, 1f);
+            for (int k = 0; k < vals.length; k++)
+            {
+                styleChip(cs[k], Math.abs(vals[k] - cur) < 0.011f);
+            }
+        }
+        parent.addView(tv("对应工具页「HUD 分区缩放」里的三项；全局缩放见上。", 11, C_MUTED, false));
+        parent.addView(divider());
+    }
+
+    private void addPerfMobileSettings(LinearLayout parent)
+    {
+        parent.addView(tv("帧率上限（mobile.txt frameRate，下次启动游戏生效）", 13, C_GOLD, true));
+        final int[] rates = new int[] { 30, 60, 90, 120 };
+        final TextView[] rc = new TextView[rates.length];
+        int curRate = 60;
+        try
+        {
+            curRate = Integer.parseInt(readMobileValue("frameRate", "60"));
+        }
+        catch (Throwable ignored)
+        {
+        }
+        LinearLayout r = row();
+        r.setPadding(0, dp(4), 0, 0);
+        for (int i = 0; i < rates.length; i++)
+        {
+            final int v = rates[i];
+            rc[i] = chip(v + " 帧", new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View view)
+                {
+                    setMobileValue("frameRate", String.valueOf(v));
+                    int cur = 60;
+                    try
+                    {
+                        cur = Integer.parseInt(readMobileValue("frameRate", "60"));
+                    }
+                    catch (Throwable ignored)
+                    {
+                    }
+                    for (int k = 0; k < rates.length; k++)
+                    {
+                        styleChip(rc[k], rates[k] == cur);
+                    }
+                }
+            });
+            r.addView(rc[i], btnSmallWeight());
+            styleChip(rc[i], rates[i] == curRate);
+        }
+        parent.addView(r);
+        parent.addView(tv("性能取舍（mobile.txt schedule）：默认 / 保帧率 / 保速度", 13, C_GOLD, true));
+        final int[] sched = new int[] { 0, 1, 2 };
+        final String[] names = new String[] { "默认", "保帧率", "保速度" };
+        final TextView[] sc = new TextView[sched.length];
+        int curSched = 0;
+        try
+        {
+            curSched = Integer.parseInt(readMobileValue("schedule", "0"));
+        }
+        catch (Throwable ignored)
+        {
+        }
+        LinearLayout sr = row();
+        sr.setPadding(0, dp(4), 0, 0);
+        for (int i = 0; i < sched.length; i++)
+        {
+            final int v = sched[i];
+            sc[i] = chip(names[i], new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View view)
+                {
+                    setMobileValue("schedule", String.valueOf(v));
+                    int cur = 0;
+                    try
+                    {
+                        cur = Integer.parseInt(readMobileValue("schedule", "0"));
+                    }
+                    catch (Throwable ignored)
+                    {
+                    }
+                    for (int k = 0; k < sched.length; k++)
+                    {
+                        styleChip(sc[k], sched[k] == cur);
+                    }
+                }
+            });
+            sr.addView(sc[i], btnSmallWeight());
+            styleChip(sc[i], sched[i] == curSched);
+        }
+        parent.addView(sr);
+        parent.addView(tv("对应游戏内「选项→图形」里的帧率限制与性能取舍；这里改完写入 mobile.txt，下次启动生效。", 11, C_MUTED, false));
+        parent.addView(divider());
+    }
+
+    private void addHudGlobalRealSetting(LinearLayout parent)
+    {
+        parent.addView(tv("HUD 全局缩放（游戏内文字/图标，写 port 配置，下次启动生效）", 13, C_GOLD, true));
+        final float[] vals = new float[] { 0.80f, 0.90f, 1.00f, 1.10f, 1.20f, 1.30f };
+        final TextView[] cs = new TextView[vals.length];
+        LinearLayout r = row();
+        r.setPadding(0, dp(4), 0, 0);
+        for (int i = 0; i < vals.length; i++)
+        {
+            final float v = vals[i];
+            cs[i] = chip(padFmt(v) + "x", new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View view)
+                {
+                    setPortUiValue("hudGlobal", padFmt(v));
+                    float cur = portUiValue("hudGlobal", 1f);
+                    for (int k = 0; k < vals.length; k++)
+                    {
+                        styleChip(cs[k], Math.abs(vals[k] - cur) < 0.011f);
+                    }
+                    toast("HUD 全局缩放：" + padFmt(v) + "x（下次启动游戏生效）");
+                }
+            });
+            r.addView(cs[i], btnSmallWeight());
+        }
+        parent.addView(r);
+        float cur = portUiValue("hudGlobal", 1f);
+        for (int k = 0; k < vals.length; k++)
+        {
+            styleChip(cs[k], Math.abs(vals[k] - cur) < 0.011f);
+        }
+        parent.addView(tv("对应工具页「HUD 分区缩放」里的全局项；更细的分区可去工具页调。", 11, C_MUTED, false));
+        parent.addView(divider());
+    }
+
+    private void addUiScaleRealSetting(LinearLayout parent)
+    {
+        parent.addView(tv("游戏界面缩放（写入 game/mobile.txt，下次启动游戏生效）", 13, C_GOLD, true));
+        final float[] scales = new float[] { 1.25f, 1.40f, 1.60f, 1.85f, 2.00f };
+        final TextView[] cs = new TextView[scales.length];
+        LinearLayout r = row();
+        r.setPadding(0, dp(4), 0, 0);
+        for (int i = 0; i < scales.length; i++)
+        {
+            final float v = scales[i];
+            cs[i] = chip(padFmt(v) + "x", new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View view)
+                {
+                    setUiScale(v);
+                    float cur = readUiScale();
+                    for (int k = 0; k < scales.length; k++)
+                    {
+                        styleChip(cs[k], Math.abs(scales[k] - cur) < 0.01f);
+                    }
+                    toast("游戏界面缩放：" + padFmt(v) + "x（下次启动游戏生效）");
+                }
+            });
+            r.addView(cs[i], btnSmallWeight());
+        }
+        parent.addView(r);
+        float cur = readUiScale();
+        for (int k = 0; k < scales.length; k++)
+        {
+            styleChip(cs[k], Math.abs(scales[k] - cur) < 0.01f);
+        }
+        parent.addView(tv("对应工具页的「界面缩放（游戏 UI）」；更多细调可去工具页。", 11, C_MUTED, false));
+        parent.addView(divider());
+    }
+
+    private void addDragHoldSetting(LinearLayout parent)
+    {
+        final int[] vals = new int[] { 0, 100, 200, 330 };
+        final String[] names = new String[] { "立即", "0.1 秒（默认）", "0.2 秒", "0.33 秒" };
+        LinearLayout row = row();
+        row.setPadding(0, dp(8), 0, dp(8));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(tv("拖动启动延迟（拖动 CD）", 13, C_TEXT, false));
+        final TextView val = tv("", 11, C_GOLD, false);
+        col.addView(val);
+        row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(tv("›", 18, C_MUTED, false));
+        final Runnable refresh = new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                int cur = 0;
+                for (int i = 0; i < vals.length; i++)
+                {
+                    if (vals[i] == dragHoldMs)
+                    {
+                        cur = i;
+                    }
+                }
+                val.setText("当前：" + names[cur] + "（点一下切换）");
+            }
+        };
+        refresh.run();
+        row.setOnClickListener(new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                int cur = 0;
+                for (int i = 0; i < vals.length; i++)
+                {
+                    if (vals[i] == dragHoldMs)
+                    {
+                        cur = i;
+                    }
+                }
+                int next = (cur + 1) % vals.length;
+                dragHoldMs = vals[next];
+                getSharedPreferences("launcher", MODE_PRIVATE).edit().putInt("dragHoldMs", dragHoldMs).apply();
+                refresh.run();
+                toast("拖动启动延迟：" + names[next]);
+            }
+        });
+        parent.addView(row);
+        parent.addView(divider());
+    }
+
+    private void showPageSettings()
+    {
+        final int tab = tabIndex;
+        if (homeNoGame)
+        {
+            LinearLayout body = new LinearLayout(this);
+            body.setOrientation(LinearLayout.VERTICAL);
+            body.setPadding(dp(16), dp(8), dp(16), dp(4));
+            body.addView(tv("尚未添加游戏：游戏相关设置暂不可用，避免误操作。", 11, C_MUTED, false));
+            addLauncherRealSettings(body);
+            addSettingsRow(body, "添加游戏", "导入你自己的 RimWorld 1.7", new Runnable()
+            {
+                @Override
+                public void run()
+                {
+                    startAddGameImport();
+                }
+            });
+            addSettingsRow(body, "主题（美化包背景）", "启动器主题可用", new Runnable()
+            {
+                @Override
+                public void run()
+                {
+                    themeDialog();
+                }
+            });
+            addSettingsRow(body, "关于与开源许可", "项目来源、第三方组件与声明", new Runnable()
+            {
+                @Override
+                public void run()
+                {
+                    showCredits();
+                }
+            });
+            ScrollView sv = new ScrollView(this);
+            sv.addView(body);
+            settingsDialog = new AlertDialog.Builder(this)
+                .setTitle("设置")
+                .setView(sv)
+                .setPositiveButton("关闭", null)
+                .show();
+            return;
+        }
+        if (tab == 4)
+        {
+            toast("虚拟按键设置请在虚拟按键页调整");
+            return;
+        }
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), dp(8), dp(16), dp(4));
+        String title;
+        if (tab == 0)
+        {
+            title = "设置（全部）";
+            body.addView(tv("主页显示全部主要设置，点分组标题展开 / 收起。各页面的「设置」只显示本页设置。", 11, C_MUTED, false));
+            LinearLayout uiBox = addCollapsibleSettings(body, "全部 UI：启动器界面 / 游戏 UI / HUD 分区");
+            addLauncherRealSettings(uiBox);
+            addUiScaleRealSetting(uiBox);
+            addHudGlobalRealSetting(uiBox);
+            addHudRegionRealSettings(uiBox);
+            LinearLayout perfBox = addCollapsibleSettings(body, "性能：帧率上限 / 性能取舍");
+            addPerfMobileSettings(perfBox);
+            addSettingsGroup(body, "外观与界面",
+                new String[] { "启动器界面大小、方向与窗口适配", "游戏 UI 缩放与 HUD 分区", "关于与开源许可", "主题（美化包背景）" },
+                new String[] { "工具页里调整", "工具页里调整", "项目来源、第三方组件与声明", "导入主题 ZIP / 选择背景" },
+                new Runnable[] { settingsAct(1), settingsAct(1), settingsAct(8), settingsAct(18) }, false);
+            addSettingsGroup(body, "模组与排序",
+                new String[] { "排序规则中心", "排序菜单（默认 / 智能 / AI）", "快照", "导入模组", "检查工坊更新", "检查缺失前置", "模组备份 / 回滚" },
+                new String[] { "官方顺序、依赖、社区规则", "常规排序、默认排序、AI 排序", "保存 / 恢复启用顺序", "ZIP 或文件夹", "", "列出本地未装 / 已装未启用的前置", "工坊更新前会自动备份" },
+                new Runnable[] { settingsAct(3), settingsAct(4), settingsAct(5), settingsAct(6), settingsAct(7), settingsAct(16), settingsAct(17) }, false);
+            addSettingsGroup(body, "工坊与下载",
+                new String[] { "创意工坊", "检查工坊更新", "工坊设置（代理 / 简介 AI 翻译）" },
+                new String[] { "浏览、搜索、登录与下载队列", "", "在创意工坊页面里" },
+                new Runnable[] { settingsAct(13), settingsAct(7), settingsAct(13) }, false);
+            addSettingsGroup(body, "AI 与翻译",
+                new String[] { "AI 汉化与接口设置", "查看 AI 记录" },
+                new String[] { "智能汉化 / 译文编辑 / 红字排错 / AI 排序", "" },
+                new Runnable[] { settingsAct(2), settingsAct(15) }, false);
+            addSettingsGroup(body, "存档与恢复",
+                new String[] { "快照", "备份 / 迁移（工具页）", "重新导入游戏", "更新移植层 DLL" },
+                new String[] { "", "", "打开导入游戏界面", "来自 APK" },
+                new Runnable[] { settingsAct(5), settingsAct(1), settingsAct(11), settingsAct(12) }, false);
+            addSettingsGroup(body, "日志与工具",
+                new String[] { "查看日志与崩溃", "分享 / 导出日志（已脱敏）", "工具页" },
+                new String[] { "", "API Key、token 会打码", "全部工具设置" },
+                new Runnable[] { settingsAct(9), settingsAct(10), settingsAct(1) }, false);
+        }
+        else if (tab == 1)
+        {
+            title = "模组设置";
+            body.addView(tv("本页只显示模组相关设置；主页的「设置」才显示全部。", 11, C_MUTED, false));
+            addSettingsGroup(body, "模组与排序",
+                new String[] { "排序规则中心", "排序菜单（默认 / 智能 / AI）", "快照", "导入模组", "检查工坊更新", "检查缺失前置", "模组备份 / 回滚" },
+                new String[] { "官方顺序、依赖、社区规则", "", "", "ZIP 或文件夹", "", "列出本地未装 / 已装未启用的前置", "工坊更新前会自动备份" },
+                new Runnable[] { settingsAct(3), settingsAct(4), settingsAct(5), settingsAct(6), settingsAct(7), settingsAct(16), settingsAct(17) }, true);
+        }
+        else if (tab == 2)
+        {
+            title = "工具设置";
+            body.addView(tv("本页只显示工具相关设置；工具页卡片就是全部工具设置；主页的「设置」才显示全部。", 11, C_MUTED, false));
+            LinearLayout uiBox = addCollapsibleSettings(body, "全部 UI：启动器界面 / 游戏 UI / HUD 分区");
+            addLauncherRealSettings(uiBox);
+            addUiScaleRealSetting(uiBox);
+            addHudGlobalRealSetting(uiBox);
+            addHudRegionRealSettings(uiBox);
+            LinearLayout perfBox = addCollapsibleSettings(body, "性能：帧率上限 / 性能取舍");
+            addPerfMobileSettings(perfBox);
+            addSettingsGroup(body, "常用工具",
+                new String[] { "启动器界面 / 窗口适配", "快照", "查看日志与崩溃", "备份 / 迁移", "主题（美化包背景）" },
+                new String[] { "工具页「外观」分类", "", "", "工具页", "导入主题 ZIP / 选择背景" },
+                new Runnable[] { settingsAct(1), settingsAct(5), settingsAct(9), settingsAct(1), settingsAct(18) }, true);
+        }
+        else
+        {
+            title = "AI 设置";
+            body.addView(tv("本页只显示 AI 相关设置；主页的「设置」才显示全部。", 11, C_MUTED, false));
+            addSettingsGroup(body, "AI",
+                new String[] { "AI 接口、模型与预设", "术语词典", "AI 记录" },
+                new String[] { "本页第一张卡里", "固定译名，翻译时作为提示", "" },
+                new Runnable[] { settingsAct(2), settingsAct(14), settingsAct(15) }, true);
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(body);
+        settingsDialog = new AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(sv)
+            .setPositiveButton("关闭", null)
+            .show();
+    }
+
     private void showCredits()
     {
-        String text = "Port17 Next（Port17 启动器改版）\n\n"
-            + "· 基于 samilry/rimworld-android-port（MIT）的 Fork；内置虚拟按键移植自 VirtualPad 1.3.0（MIT）。\n\n"
-            + "· 借鉴思路 / 格式（未复制代码）：\n"
-            + "  - RimSort & Community-Rules-Database —— 模组排序规则、RML 排序格式\n"
-            + "  - RimCrow（MIT）—— 模组管理交互、贴图优化（DDS）思路\n"
-            + "  - 简中自动化: One / RimWorld-Auto-AI-Translation-Core —— AI 汉化的思路（词条扫描、批量翻译、术语词典）\n"
-            + "  - RimeGua 控制中心 —— 界面与 HUD 缩放、模组排序预设(快照)的交互参考（该改版未开源，仅参考想法）\n"
-            + "  - RimArcho —— 排序语料思路\n\n"
-            + "· RimWorld 是 Ludeon Studios 的商标/版权作品；本项目为爱好者非官方移植，与 Ludeon 无关，不含游戏本体与素材。";
+        String text = "Port17: RimDuck（Port17 Next，基于 Port17 的启动器改版）\n\n"
+            + "【作者与分工】\n"
+            + "· 本项目由作者与 DeepSeek 共同完成：全部代码工作由 DeepSeek 负责，全部实机测试由作者负责。\n\n"
+            + "【上游与来源】\n"
+            + "· 基于 samilry/rimworld-android-port（Port17，MIT）的 Fork；移植层、宿主与部分设计来自该开源项目。\n"
+            + "· 虚拟按键移植自 VirtualPad 1.3.0（MIT）。\n\n"
+            + "【借鉴思路（未复制代码）】\n"
+            + "· RimSort & Community-Rules-Database —— 排序规则、RML 排序格式；RimArcho —— 排序语料思路。\n"
+            + "· RimCrow（MIT）—— 模组管理交互、DDS 贴图优化思路。\n"
+            + "· One / RimWorld-Auto-AI-Translation-Core —— AI 汉化的思路（词条扫描、批量翻译、术语词典）。\n"
+            + "· RimeGua（MIT，现已开源）—— 交互/缩放/快照参考，并移植其 1.7.5041 ASTC 图集缓存修复（Astc.cs/AstcCache.cs）。\n"
+            + "· Apricityx/WorkshopAndroidDownloader（Apache-2.0）—— 工坊 steam-protocol/workshop-core 下载内核（Kotlin）。\n\n"
+            + "【随附的开源组件（许可全文见 apk 内 assets/licenses 与源码仓库）】\n"
+            + "· Harmony（MIT）、Mono.Cecil（MIT）、MonoMod（MIT）、.NET 运行时（MIT）、Prepatcher API 0PrepatcherAPI（Zetrith/Prepatcher，MIT）\n"
+            + "· Kotlin / kotlinx.coroutines / kotlinx.serialization（Apache-2.0）、OkHttp / Okio（Apache-2.0）\n"
+            + "· protobuf-javalite（BSD-3-Clause）、protobuf-net（Apache-2.0）、SteamKit2（LGPL-2.1）、QRCoder（MIT）、ZstdSharp、System.IO.Hashing（MIT）、xz/zstd 等\n"
+            + "· SQLite 原生库 libe_sqlite3（SQLite，Public Domain；SQLitePCLRaw 打包）\n"
+            + "· 图形相关：Slang、LLVM、SPIRV-Tools/Headers、Vulkan-Headers、VMA、klib/glslang、FreeType、NotoEmoji、imgui、stb、Ktx、astc-encoder 等\n"
+            + "· 以上组件均按其各自许可证使用；LGPL 组件（如 SteamKit2）的许可与源码信息见 assets/licenses/LGPL-2.1.txt 与 SteamKit2-license.txt。\n"
+            + "· 详细清单与许可证文本：assets/licenses/（APK 内）与仓库内 licenses/ 说明。\n\n"
+            + "【声明】\n"
+            + "· RimWorld 是 Ludeon Studios 的商标/版权作品；Valve、Steam、Steam 创意工坊为 Valve Corporation 的商标/服务。\n"
+            + "· 本项目为爱好者制作的**非官方**移植与启动器，与 Ludeon Studios、Valve 均无关联或授权关系；\n"
+            + "· 本 APK **不包含**游戏本体、DLC、游戏素材或任何第三方付费模组内容；玩家必须使用自己合法拥有的游戏文件自行导入。\n"
+            + "· 请勿分发游戏本体或未经授权的模组包；鼓励从 Steam 创意工坊或模组作者许可的渠道获取模组。";
         new AlertDialog.Builder(this)
             .setTitle("关于与致谢")
             .setMessage(text)
             .setPositiveButton("好", null)
             .show();
+    }
+
+    private void startAddGameImport()
+    {
+        try
+        {
+            startActivityForResult(new Intent(this, GameImportActivity.class), REQ_IMPORT_GAME);
+        }
+        catch (Throwable e)
+        {
+            toast("打不开导入界面：" + e.getMessage());
+        }
     }
 
     private View buildDirectory()
@@ -2962,6 +4454,11 @@ public final class LauncherActivity extends Activity
             // old state files may still say tab 3 (the removed 目录 page): go to 工具
             i = i == 3 ? 2 : 0;
         }
+        if (homeNoGame && i != 0)
+        {
+            toast("请先添加游戏（主页「添加游戏」）");
+            return;
+        }
         tabIndex = i;
         for (int k = 0; k < pages.length; k++)
         {
@@ -3014,6 +4511,11 @@ public final class LauncherActivity extends Activity
     {
         if (homeSub == null)
         {
+            return;
+        }
+        if (homeNoGame)
+        {
+            homeSub.setText("尚未添加游戏 · 请先导入你自己的 RimWorld 1.7");
             return;
         }
         if (!ready)
@@ -3512,7 +5014,7 @@ public final class LauncherActivity extends Activity
 
     private LinearLayout.LayoutParams colWeight()
     {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(104), 1f);
         p.setMargins(dp(5), dp(5), dp(5), 0);
         return p;
     }
@@ -4481,6 +5983,7 @@ public final class LauncherActivity extends Activity
             toast(mod.name + " 是游戏本体，不能关闭");
             return;
         }
+        java.util.ArrayList<String> beforeOrder = new java.util.ArrayList<String>(order);
         if (active)
         {
             order.remove(mod.id);
@@ -4489,6 +5992,7 @@ public final class LauncherActivity extends Activity
         {
             order.add(mod.id);
         }
+        addModOrderStep("toggle", beforeOrder);
         dirty = true;
         precheck();
         refreshLists();
@@ -4728,6 +6232,19 @@ public final class LauncherActivity extends Activity
     }
 
     // ---- mod rows: tap = description, double tap = enable/disable, handle menu ----
+
+    private void dragTapRow(Mod mod, boolean active, int position)
+    {
+        long now = System.currentTimeMillis();
+        if (tapMod == mod && now - tapAt < 500)
+        {
+            tapMod = null;
+            toggle(active, position);
+            return;
+        }
+        tapMod = mod;
+        tapAt = now;
+    }
 
     private void tapRow(boolean active, int position)
     {
@@ -5716,38 +7233,75 @@ public final class LauncherActivity extends Activity
             .show();
     }
 
-    // 像原版“自动排序”那样：官方内容（Core → DLC）→ Harmony → 其余模组，其余只按
-    // modDependencies / loadAfter / loadBefore（含 force）稳定调整，不套自定义规则和社区规则。
+    private static boolean sameId(String a, String b)
+    {
+        return a != null && b != null && a.equalsIgnoreCase(b);
+    }
+
+    private static int indexOfId(List<String> list, String id)
+    {
+        for (int i = 0; i < list.size(); i++)
+        {
+            if (sameId(list.get(i), id))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean containsId(List<String> list, String id)
+    {
+        return indexOfId(list, id) >= 0;
+    }
+
+    private static boolean isOfficialId(String id)
+    {
+        return id != null && (id.equalsIgnoreCase(OFFICIAL) || id.toLowerCase(Locale.US).startsWith("ludeon.rimworld."));
+    }
+
+    // 像原版“自动排序”那样：声明 loadBefore Core 的（Harmony、部分优化模组）→ Core → DLC → Harmony(若声明在 Core 后) → 其余模组；
+    // 其余只按 modDependencies / loadAfter / loadBefore（含 force）稳定调整（大小写不敏感匹配）。
     private void doDefaultSort()
     {
         List<String> cur = new ArrayList<String>(order);
-        List<String> fixed = new ArrayList<String>();
-        Mod hm = byId(HARMONY);
-        boolean harmonyFirst = cur.contains(HARMONY) && hm != null && (hm.before.contains(OFFICIAL) || hm.forceBefore.contains(OFFICIAL));
-        if (harmonyFirst)
-        {
-            fixed.add(HARMONY);
-        }
-        if (cur.contains(OFFICIAL))
-        {
-            fixed.add(OFFICIAL);
-        }
+        boolean hasCore = containsId(cur, OFFICIAL);
+        boolean hasHarmony = containsId(cur, HARMONY);
+        List<String> dlcOn = new ArrayList<String>();
         for (String dlc : DLCS)
         {
-            if (cur.contains(dlc))
+            if (containsId(cur, dlc))
             {
-                fixed.add(dlc);
+                dlcOn.add(dlc);
             }
         }
-        if (!harmonyFirst && cur.contains(HARMONY))
+        Mod hm = byId(HARMONY);
+        boolean harmonyFirst = hasHarmony && hm != null && (containsId(hm.before, OFFICIAL) || containsId(hm.forceBefore, OFFICIAL));
+        // 在 Core 前面的模组：Harmony（若声明），以及所有声明 loadBefore Core 的模组
+        List<String> preCore = new ArrayList<String>();
+        List<String> rest = new ArrayList<String>();
+        for (int i = 0; i < cur.size(); i++)
         {
-            fixed.add(HARMONY);
+            String id = cur.get(i);
+            if (isOfficialId(id) || sameId(id, HARMONY))
+            {
+                continue;
+            }
+            Mod m = byId(id);
+            boolean beforeCore = m != null && (containsId(m.before, OFFICIAL) || containsId(m.forceBefore, OFFICIAL));
+            if (beforeCore)
+            {
+                preCore.add(id);
+            }
+            else
+            {
+                rest.add(id);
+            }
         }
-        List<String> rest = new ArrayList<String>(cur);
-        rest.removeAll(fixed);
+        // 其余模组按依赖 / loadAfter / loadBefore 稳定调整（大小写不敏感）
         int guard = 0;
         boolean changed = true;
-        while (changed && guard++ < 300)
+        while (changed && guard++ < 400)
         {
             changed = false;
             for (int i = 0; i < rest.size(); i++)
@@ -5763,7 +7317,7 @@ public final class LauncherActivity extends Activity
                 needAfter.addAll(mod.forceAfter);
                 for (String need : needAfter)
                 {
-                    int j = rest.indexOf(need);
+                    int j = indexOfId(rest, need);
                     if (j > i)
                     {
                         rest.remove(j);
@@ -5781,7 +7335,7 @@ public final class LauncherActivity extends Activity
                 needBefore.addAll(mod.forceBefore);
                 for (String first : needBefore)
                 {
-                    int j = rest.indexOf(first);
+                    int j = indexOfId(rest, first);
                     if (j >= 0 && j < i)
                     {
                         rest.remove(i);
@@ -5797,7 +7351,20 @@ public final class LauncherActivity extends Activity
             }
         }
         List<String> next = new ArrayList<String>();
-        next.addAll(fixed);
+        if (harmonyFirst)
+        {
+            next.add(HARMONY);
+        }
+        next.addAll(preCore);
+        if (hasCore)
+        {
+            next.add(OFFICIAL);
+        }
+        next.addAll(dlcOn);
+        if (!harmonyFirst && hasHarmony)
+        {
+            next.add(HARMONY);
+        }
         next.addAll(rest);
         order.clear();
         order.addAll(next);
@@ -5805,7 +7372,7 @@ public final class LauncherActivity extends Activity
         precheck();
         refreshLists();
         refreshHome();
-        toast("默认排序完成：官方 → Harmony → 按依赖 / loadAfter / loadBefore");
+        toast("默认排序完成：在 Core 前的模组 → Core → DLC → Harmony → 其余按依赖 / loadAfter / loadBefore");
     }
 
     private void doSmartSort()
@@ -5851,7 +7418,7 @@ public final class LauncherActivity extends Activity
             next.add(at++, h);
         }
         Mod hm2 = byId(HARMONY);
-        boolean harmonyBefore = hasHarmony && hm2 != null && (hm2.before.contains(OFFICIAL) || hm2.forceBefore.contains(OFFICIAL));
+        boolean harmonyBefore = hasHarmony && hm2 != null && (containsId(hm2.before, OFFICIAL) || containsId(hm2.forceBefore, OFFICIAL));
         if (rHarmony && hasHarmony && harmonyBefore)
         {
             next.add(at++, HARMONY);
@@ -5894,19 +7461,19 @@ public final class LauncherActivity extends Activity
                 }
                 for (String need : after)
                 {
-                    int j = next.indexOf(need);
+                    int j = indexOfId(next, need);
                     if (j > i)
                     {
-                        if (need.equals(OFFICIAL) || need.equals(HARMONY) || isOfficial(need))
+                        if (isOfficialId(need) || sameId(need, HARMONY))
                         {
                             String mid = next.remove(i);
-                            int j2 = next.indexOf(need);
+                            int j2 = indexOfId(next, need);
                             next.add(Math.min(next.size(), j2 + 1), mid);
                         }
                         else
                         {
-                            next.remove(j);
-                            next.add(i, need);
+                            String canon = next.remove(j);
+                            next.add(i, canon);
                         }
                         changed = true;
                     }
@@ -5919,19 +7486,19 @@ public final class LauncherActivity extends Activity
                 }
                 for (String first : before)
                 {
-                    int j = next.indexOf(first);
+                    int j = indexOfId(next, first);
                     if (j >= 0 && j < i)
                     {
-                        if (first.equals(OFFICIAL) || first.equals(HARMONY) || isOfficial(first))
+                        if (isOfficialId(first) || sameId(first, HARMONY))
                         {
                             String mid = next.remove(i);
-                            int j2 = next.indexOf(first);
+                            int j2 = indexOfId(next, first);
                             next.add(Math.max(0, j2), mid);
                         }
                         else
                         {
-                            next.remove(j);
-                            next.add(i, first);
+                            String canon = next.remove(j);
+                            next.add(i, canon);
                         }
                         changed = true;
                     }
@@ -6976,9 +8543,33 @@ public final class LauncherActivity extends Activity
     }
 
     @Override
+    protected void onResume()
+    {
+        super.onResume();
+        if (GameImportActivity.imported)
+        {
+            GameImportActivity.imported = false;
+            recreate();
+        }
+    }
+
+    @Override
     protected void onActivityResult(int request, int result, Intent data)
     {
         super.onActivityResult(request, result, data);
+        if (request == REQ_IMPORT_GAME)
+        {
+            recreate();
+            return;
+        }
+        if (request == REQ_THEME_ZIP)
+        {
+            if (result == RESULT_OK && data != null && data.getData() != null)
+            {
+                importThemeZip(data.getData());
+            }
+            return;
+        }
         if (request == REQ_RULES_JSON)
         {
             if (result == RESULT_OK && data != null && data.getData() != null)
@@ -8017,10 +9608,302 @@ public final class LauncherActivity extends Activity
 
     // Tap a row's #number to "pick it up", then tap another #number to put it there.
     // 拖动模式（模组页顶部的「拖动」开关）：按住任意一行上下拖，松手放下；不拖就是原来的点按（启用/禁用）。
+    private void updateModHistoryButtons()
+    {
+        if (modUndoBtn != null)
+        {
+            boolean on = modHistoryAt > 0;
+            modUndoBtn.setAlpha(on ? 1f : 0.38f);
+            modUndoBtn.setTextColor(on ? C_TEXT : C_MUTED);
+        }
+        if (modRedoBtn != null)
+        {
+            boolean on = modHistoryAt < modHistory.size();
+            modRedoBtn.setAlpha(on ? 1f : 0.38f);
+            modRedoBtn.setTextColor(on ? C_TEXT : C_MUTED);
+        }
+    }
+
+    private void addModOrderStep(String kind, java.util.ArrayList<String> before)
+    {
+        addModOrderStep(kind, before, new java.util.ArrayList<String>(order));
+    }
+
+    private void addModOrderStep(String kind, java.util.ArrayList<String> before, java.util.ArrayList<String> after)
+    {
+        while (modHistory.size() > modHistoryAt)
+        {
+            modHistory.remove(modHistory.size() - 1);
+        }
+        modHistory.add(new ModOrderStep(kind, before, after));
+        modHistoryAt = modHistory.size();
+        if (modHistory.size() > 60)
+        {
+            modHistory.remove(0);
+            modHistoryAt--;
+        }
+        updateModHistoryButtons();
+    }
+
+    private void beginModMoveHistory()
+    {
+        if (!modHistoryApplying)
+        {
+            pendingMoveBefore = new java.util.ArrayList<String>(order);
+        }
+    }
+
+    private void commitModMoveHistory()
+    {
+        if (pendingMoveBefore != null)
+        {
+            java.util.ArrayList<String> before = pendingMoveBefore;
+            pendingMoveBefore = null;
+            java.util.ArrayList<String> after = new java.util.ArrayList<String>(order);
+            if (!after.equals(before))
+            {
+                addModOrderStep("move", before, after);
+            }
+        }
+    }
+
+    private int findUndoStep(String scope)
+    {
+        for (int i = modHistoryAt - 1; i >= 0; i--)
+        {
+            ModOrderStep s = modHistory.get(i);
+            if ("all".equals(scope) || s.kind.equals(scope))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private int findRedoStep(String scope)
+    {
+        for (int i = modHistoryAt; i < modHistory.size(); i++)
+        {
+            ModOrderStep s = modHistory.get(i);
+            if ("all".equals(scope) || s.kind.equals(scope))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private String historyKindName(String kind)
+    {
+        return "move".equals(kind) ? "移动排序" : "启用/停用";
+    }
+
+    private void undoModOrder()
+    {
+        undoModOrderScope("all");
+    }
+
+    private void undoModOrderScope(String scope)
+    {
+        int i = findUndoStep(scope);
+        if (i < 0)
+        {
+            toast("没有可回退的" + ("all".equals(scope) ? "操作" : historyKindName(scope)) + "记录");
+            return;
+        }
+        ModOrderStep s = modHistory.get(i);
+        modHistoryAt = i;
+        applyModOrderHistory(s.before);
+        toast("已回退：" + historyKindName(s.kind));
+    }
+
+    private void redoModOrder()
+    {
+        redoModOrderScope("all");
+    }
+
+    private void redoModOrderScope(String scope)
+    {
+        int i = findRedoStep(scope);
+        if (i < 0)
+        {
+            toast("没有可前进的" + ("all".equals(scope) ? "操作" : historyKindName(scope)) + "记录");
+            return;
+        }
+        ModOrderStep s = modHistory.get(i);
+        modHistoryAt = i + 1;
+        applyModOrderHistory(s.after);
+        toast("已前进：" + historyKindName(s.kind));
+    }
+
+    private void modHistoryScopeDialog(final boolean undo)
+    {
+        String[] items = undo
+            ? new String[] { "回退最近一步（全部）", "只回退「启用/停用」", "只回退「移动排序」" }
+            : new String[] { "前进最近一步（全部）", "只前进「启用/停用」", "只前进「移动排序」" };
+        final String[] scopes = new String[] { "all", "toggle", "move" };
+        new AlertDialog.Builder(this)
+            .setTitle(undo ? "选择回退范围" : "选择前进范围")
+            .setItems(items, new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int which)
+                {
+                    if (undo)
+                    {
+                        undoModOrderScope(scopes[which]);
+                    }
+                    else
+                    {
+                        redoModOrderScope(scopes[which]);
+                    }
+                }
+            })
+            .show();
+    }
+
+    private void applyModOrderHistory(java.util.ArrayList<String> snap)
+    {
+        ListView[] lvs = new ListView[] { modList, modList2 };
+        int[] firsts = new int[lvs.length];
+        int[] tops = new int[lvs.length];
+        for (int i = 0; i < lvs.length; i++)
+        {
+            firsts[i] = -1;
+            if (lvs[i] != null)
+            {
+                firsts[i] = lvs[i].getFirstVisiblePosition();
+                View c = lvs[i].getChildAt(0);
+                tops[i] = c == null ? 0 : c.getTop();
+            }
+        }
+        modHistoryApplying = true;
+        order.clear();
+        order.addAll(snap);
+        dirty = true;
+        precheck();
+        refreshLists();
+        modHistoryApplying = false;
+        for (int i = 0; i < lvs.length; i++)
+        {
+            final ListView lv = lvs[i];
+            final int f = firsts[i];
+            final int tp = tops[i];
+            if (lv != null && f >= 0)
+            {
+                lv.post(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        try
+                        {
+                            lv.setSelectionFromTop(f, tp);
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
+                    }
+                });
+            }
+        }
+        refreshHome();
+        updateModHistoryButtons();
+    }
+
+    private ListView dragListAt(float rawX, float rawY)
+    {
+        ListView[] arr = new ListView[] { modList, modList2 };
+        for (int i = 0; i < arr.length; i++)
+        {
+            ListView lv = arr[i];
+            if (lv == null || lv.getVisibility() != View.VISIBLE || lv.getHeight() <= 0)
+            {
+                continue;
+            }
+            int[] loc = new int[2];
+            lv.getLocationOnScreen(loc);
+            if (rawX >= loc[0] && rawX <= loc[0] + lv.getWidth() && rawY >= loc[1] && rawY <= loc[1] + lv.getHeight())
+            {
+                return lv;
+            }
+        }
+        return null;
+    }
+
+    private void dragAutoScrollStep()
+    {
+        ListView lv = dragListAt(dragAutoX, dragAutoY);
+        if (lv == null)
+        {
+            return;
+        }
+        int[] loc = new int[2];
+        lv.getLocationOnScreen(loc);
+        int h = lv.getHeight();
+        if (h <= 0)
+        {
+            return;
+        }
+        int edge = dp(56);
+        int step = 0;
+        if (dragAutoY < loc[1] + edge)
+        {
+            step = -dp(12);
+        }
+        else if (dragAutoY > loc[1] + h - edge)
+        {
+            step = dp(12);
+        }
+        if (step != 0)
+        {
+            try
+            {
+                lv.scrollListBy(step);
+            }
+            catch (Throwable ignored)
+            {
+            }
+            dragHover(dragAutoX, dragAutoY);
+        }
+    }
+
+    private void startDragAutoScroll()
+    {
+        if (!dragAutoScrolling)
+        {
+            dragAutoScrolling = true;
+            ui.postDelayed(dragAutoRunnable, 16);
+        }
+    }
+
+    private void stopDragAutoScroll()
+    {
+        dragAutoScrolling = false;
+        ui.removeCallbacks(dragAutoRunnable);
+    }
+
     private void attachRowDrag(View rowView, final Mod mod, final int position)
     {
         final float[] dragDownY = new float[] { 0f };
         final boolean[] dragMoving = new boolean[] { false };
+        final boolean[] dragAbandoned = new boolean[] { false };
+        final boolean[] dragArmed = new boolean[] { false };
+        final Runnable armRun = new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                if (!dragMoving[0] && !dragAbandoned[0])
+                {
+                    dragArmed[0] = true;
+                    if (rowView.getParent() != null)
+                    {
+                        rowView.getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                }
+            }
+        };
         rowView.setOnTouchListener(new View.OnTouchListener()
         {
             @Override
@@ -8031,31 +9914,70 @@ public final class LauncherActivity extends Activity
                 {
                     dragDownY[0] = ev.getRawY();
                     dragMoving[0] = false;
-                    if (v.getParent() != null)
+                    dragAbandoned[0] = false;
+                    dragArmed[0] = false;
+                    dragModId = null;
+                    stopDragAutoScroll();
+                    ui.removeCallbacks(armRun);
+                    if (rowView.getParent() != null)
                     {
-                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                        rowView.getParent().requestDisallowInterceptTouchEvent(false);
+                    }
+                    if (dragHoldMs <= 0)
+                    {
+                        armRun.run();
+                    }
+                    else
+                    {
+                        ui.postDelayed(armRun, dragHoldMs);
                     }
                     return true;
                 }
                 if (action == android.view.MotionEvent.ACTION_MOVE)
                 {
-                    if (!dragMoving[0] && Math.abs(ev.getRawY() - dragDownY[0]) > dp(8))
+                    float dy = Math.abs(ev.getRawY() - dragDownY[0]);
+                    if (!dragMoving[0])
                     {
-                        dragMoving[0] = true;
-                        dragModId = mod.id;
+                        if (dragAbandoned[0])
+                        {
+                            return false;
+                        }
+                        if (!dragArmed[0])
+                        {
+                            if (dy > dp(10))
+                            {
+                                dragAbandoned[0] = true;
+                                ui.removeCallbacks(armRun);
+                                return false;
+                            }
+                            return true;
+                        }
+                        if (dy > dp(8))
+                        {
+                            dragMoving[0] = true;
+                            beginModMoveHistory();
+                            dragModId = mod.id;
+                            dragAutoX = ev.getRawX();
+                            dragAutoY = ev.getRawY();
+                            startDragAutoScroll();
+                        }
                     }
                     if (dragMoving[0])
                     {
                         dragHover(ev.getRawX(), ev.getRawY());
+                        dragAutoX = ev.getRawX();
+                        dragAutoY = ev.getRawY();
                     }
                     return true;
                 }
                 if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL)
                 {
-                    if (v.getParent() != null)
+                    ui.removeCallbacks(armRun);
+                    if (rowView.getParent() != null)
                     {
-                        v.getParent().requestDisallowInterceptTouchEvent(false);
+                        rowView.getParent().requestDisallowInterceptTouchEvent(false);
                     }
+                    stopDragAutoScroll();
                     if (dragMoving[0])
                     {
                         dragMoving[0] = false;
@@ -8069,10 +9991,11 @@ public final class LauncherActivity extends Activity
                             dragHoverView = null;
                             refreshLists();
                         }
+                        commitModMoveHistory();
                     }
-                    else if (action == android.view.MotionEvent.ACTION_UP)
+                    else if (action == android.view.MotionEvent.ACTION_UP && !dragAbandoned[0])
                     {
-                        tapRow(true, position);
+                        dragTapRow(mod, true, position);
                     }
                     return true;
                 }
@@ -8086,6 +10009,23 @@ public final class LauncherActivity extends Activity
         final float[] downY = new float[] { 0f };
         final float[] downX = new float[] { 0f };
         final boolean[] moving = new boolean[] { false };
+        final boolean[] abandoned = new boolean[] { false };
+        final boolean[] armed = new boolean[] { false };
+        final Runnable armRun = new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                if (!moving[0] && !abandoned[0])
+                {
+                    armed[0] = true;
+                    if (rowView.getParent() != null)
+                    {
+                        rowView.getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                }
+            }
+        };
         rowView.setOnTouchListener(new View.OnTouchListener()
         {
             @Override
@@ -8097,28 +10037,71 @@ public final class LauncherActivity extends Activity
                     downY[0] = ev.getRawY();
                     downX[0] = ev.getRawX();
                     moving[0] = false;
-                    if (v.getParent() != null)
+                    abandoned[0] = false;
+                    armed[0] = false;
+                    dragModId = null;
+                    stopDragAutoScroll();
+                    ui.removeCallbacks(armRun);
+                    if (rowView.getParent() != null)
                     {
-                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                        rowView.getParent().requestDisallowInterceptTouchEvent(false);
+                    }
+                    if (dragHoldMs <= 0)
+                    {
+                        armRun.run();
+                    }
+                    else
+                    {
+                        ui.postDelayed(armRun, dragHoldMs);
                     }
                     return true;
                 }
                 if (action == android.view.MotionEvent.ACTION_MOVE)
                 {
-                    if (!moving[0] && (Math.abs(ev.getRawY() - downY[0]) > dp(8) || Math.abs(ev.getRawX() - downX[0]) > dp(8)))
+                    float dy = Math.abs(ev.getRawY() - downY[0]);
+                    float dx = Math.abs(ev.getRawX() - downX[0]);
+                    if (!moving[0])
                     {
-                        moving[0] = true;
-                        dragModId = mod.id;
-                        dragFromTab = tab;
+                        if (abandoned[0])
+                        {
+                            return false;
+                        }
+                        if (!armed[0])
+                        {
+                            if (dy > dp(10) || dx > dp(10))
+                            {
+                                abandoned[0] = true;
+                                ui.removeCallbacks(armRun);
+                                return false;
+                            }
+                            return true;
+                        }
+                        if (dy > dp(8) || dx > dp(8))
+                        {
+                            moving[0] = true;
+                            beginModMoveHistory();
+                            dragModId = mod.id;
+                            dragFromTab = tab;
+                            dragAutoX = ev.getRawX();
+                            dragAutoY = ev.getRawY();
+                            startDragAutoScroll();
+                        }
+                    }
+                    if (moving[0])
+                    {
+                        dragAutoX = ev.getRawX();
+                        dragAutoY = ev.getRawY();
                     }
                     return true;
                 }
                 if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL)
                 {
-                    if (v.getParent() != null)
+                    ui.removeCallbacks(armRun);
+                    if (rowView.getParent() != null)
                     {
-                        v.getParent().requestDisallowInterceptTouchEvent(false);
+                        rowView.getParent().requestDisallowInterceptTouchEvent(false);
                     }
+                    stopDragAutoScroll();
                     if (moving[0])
                     {
                         moving[0] = false;
@@ -8128,10 +10111,11 @@ public final class LauncherActivity extends Activity
                         }
                         dragModId = null;
                         refreshLists();
+                        commitModMoveHistory();
                     }
-                    else if (action == android.view.MotionEvent.ACTION_UP)
+                    else if (action == android.view.MotionEvent.ACTION_UP && !abandoned[0])
                     {
-                        tapRow(tab == 0, position);
+                        dragTapRow(mod, tab == 0, position);
                     }
                     return true;
                 }
@@ -8341,8 +10325,15 @@ public final class LauncherActivity extends Activity
             }
         }
         precheck();
-        refreshLists();
-        refreshHome();
+        ui.post(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                refreshLists();
+                refreshHome();
+            }
+        });
     }
 
     private void pickByNumber(Mod mod, int position, boolean active)
@@ -9700,10 +11691,13 @@ public final class LauncherActivity extends Activity
             });
             page.addView(wsQueueView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+            final LinearLayout filters = new LinearLayout(this);
+            filters.setOrientation(LinearLayout.VERTICAL);
+            filters.setVisibility(View.GONE);
             LinearLayout srow = row();
             srow.setPadding(0, dp(6), 0, 0);
             wsQueryBox = new EditText(this);
-            wsQueryBox.setHint("搜索工坊模组…");
+            wsQueryBox.setHint("搜索工坊模组…（或粘贴合集/模组链接）");
             wsQueryBox.setSingleLine(true);
             wsQueryBox.setTextSize(13);
             wsQueryBox.setTextColor(C_TEXT);
@@ -9719,15 +11713,53 @@ public final class LauncherActivity extends Activity
                 public void onClick(View v)
                 {
                     String kw = wsQueryBox.getText().toString().trim();
+                    if (kw.length() > 0)
+                    {
+                        wsSortState = "trend";
+                        wsDaysState = 0;
+                        if (wsSortChips != null)
+                        {
+                            for (int k = 0; k < wsSortChips.length; k++)
+                            {
+                                styleChip(wsSortChips[k], k == 0);
+                            }
+                        }
+                        if (wsRangeChips != null)
+                        {
+                            for (int k = 0; k < wsRangeChips.length; k++)
+                            {
+                                styleChip(wsRangeChips[k], k == 6);
+                            }
+                        }
+                    }
+                    String colId = wsCollectionIdFrom(kw);
+                    if (colId != null)
+                    {
+                        wsCollectionDialog(colId, wsExplicitCollection(kw));
+                        return;
+                    }
                     workshopSearch(kw, 1, false);
                 }
             }), slp);
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
+            flp.leftMargin = dp(4);
+            srow.addView(btnTab("筛选 ▾", false, new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    boolean open = filters.getVisibility() != View.VISIBLE;
+                    filters.setVisibility(open ? View.VISIBLE : View.GONE);
+                    ((TextView) v).setText(open ? "收起 ▴" : "筛选 ▾");
+                }
+            }), flp);
             page.addView(srow);
 
             final String[] sortCodes = { "trend", "mostrecent", "lastupdated", "totaluniquesubscribers" };
             final String[] sortNames = { "热门", "最新发布", "最近更新", "订阅最多" };
             LinearLayout sortRow = row();
             final TextView[] sortChips = new TextView[sortNames.length];
+            wsSortChips = sortChips;
             for (int si = 0; si < sortNames.length; si++)
             {
                 final String sc = sortCodes[si];
@@ -9741,6 +11773,14 @@ public final class LauncherActivity extends Activity
                         {
                             styleChip(sortChips[k], sortCodes[k].equals(sc));
                         }
+                        boolean tw = "trend".equals(sc);
+                        if (wsRangeChips != null)
+                        {
+                            for (int k = 0; k < wsRangeChips.length; k++)
+                            {
+                                wsRangeChips[k].setAlpha(tw ? 1f : 0.35f);
+                            }
+                        }
                         workshopSearch(wsLastQuery, 1, false);
                     }
                 });
@@ -9750,11 +11790,12 @@ public final class LauncherActivity extends Activity
             android.widget.HorizontalScrollView hsSort = new android.widget.HorizontalScrollView(this);
             hsSort.setHorizontalScrollBarEnabled(false);
             hsSort.addView(sortRow);
-            page.addView(hsSort, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            final int[] daysCodes = { 7, 30, 90, 180, 365, 0 };
-            final String[] daysNames = { "本周", "30天", "3个月", "6个月", "1年", "全部时间" };
+            filters.addView(hsSort, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            final int[] daysCodes = { 1, 7, 30, 90, 180, 365, 0 };
+            final String[] daysNames = { "今日", "本周", "30天", "3个月", "6个月", "1年", "全部时间" };
             LinearLayout rangeRow = row();
             final TextView[] rangeChips = new TextView[daysNames.length];
+            wsRangeChips = rangeChips;
             for (int di = 0; di < daysNames.length; di++)
             {
                 final int dc = daysCodes[di];
@@ -9763,6 +11804,11 @@ public final class LauncherActivity extends Activity
                     @Override
                     public void onClick(View v)
                     {
+                        if (!"trend".equals(wsSortState))
+                        {
+                            toast("时间筛选只对「热门」有效");
+                            return;
+                        }
                         wsDaysState = dc;
                         for (int k = 0; k < rangeChips.length; k++)
                         {
@@ -9777,12 +11823,26 @@ public final class LauncherActivity extends Activity
             android.widget.HorizontalScrollView hsRange = new android.widget.HorizontalScrollView(this);
             hsRange.setHorizontalScrollBarEnabled(false);
             hsRange.addView(rangeRow);
-            page.addView(hsRange, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            filters.addView(hsRange, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            page.addView(filters, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout tagRow = row();
+            tagRow.setPadding(0, dp(4), 0, 0);
+            wsTagBtn = btnSmall("标签：无", new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    showWsTagDialog(false);
+                }
+            });
+            tagRow.addView(wsTagBtn);
+            page.addView(tagRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             wsStatusPage = tv("输入关键词搜索 RimWorld 工坊模组；点一条看详情，详情里可下载/更新。", 11, C_MUTED, false);
             wsStatusPage.setPadding(0, dp(6), 0, dp(2));
             page.addView(wsStatusPage);
 
+            FrameLayout wsBody = new FrameLayout(this);
             wsScroll = new android.widget.ScrollView(this);
             wsContent = new LinearLayout(this);
             wsContent.setOrientation(LinearLayout.VERTICAL);
@@ -9791,18 +11851,21 @@ public final class LauncherActivity extends Activity
             wsList.setOrientation(LinearLayout.VERTICAL);
             wsDetail = new LinearLayout(this);
             wsDetail.setOrientation(LinearLayout.VERTICAL);
-            wsDetail.setVisibility(View.GONE);
+            wsDetailScroll = new android.widget.ScrollView(this);
+            wsDetailScroll.addView(wsDetail, new android.widget.ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            wsDetailScroll.setVisibility(View.GONE);
             wsContent.addView(wsList);
-            wsContent.addView(wsDetail);
-            page.addView(wsScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            wsBody.addView(wsScroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            wsBody.addView(wsDetailScroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            page.addView(wsBody, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
             wsOverlay.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             uiRoot.addView(wsOverlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         wsOverlay.setVisibility(View.VISIBLE);
-        wsShowList();
         if (wsList != null && wsList.getChildCount() == 0)
         {
+            wsShowList();
             workshopSearch("", 1, false);
         }
     }
@@ -9815,7 +11878,13 @@ public final class LauncherActivity extends Activity
         }
         if (wsInDetail)
         {
+            boolean backToCollection = wsReturnToCollection && wsCollection != null;
+            wsReturnToCollection = false;
             wsShowList();
+            if (backToCollection)
+            {
+                wsCollectionDetail();
+            }
             return;
         }
         wsOverlay.setVisibility(View.GONE);
@@ -9824,17 +11893,40 @@ public final class LauncherActivity extends Activity
     private void wsShowList()
     {
         wsInDetail = false;
-        if (wsList != null)
-        {
-            wsList.setVisibility(View.VISIBLE);
-        }
-        if (wsDetail != null)
-        {
-            wsDetail.setVisibility(View.GONE);
-        }
         if (wsScroll != null)
         {
-            wsScroll.scrollTo(0, 0);
+            wsScroll.setVisibility(View.VISIBLE);
+        }
+        if (wsDetailScroll != null)
+        {
+            wsDetailScroll.setVisibility(View.GONE);
+        }
+        if (wsStatusPage != null && wsListStatus.length() > 0)
+        {
+            wsStatusPage.setText(wsListStatus);
+        }
+        wsRestoreScroll = false;
+        wsAnchorId = "";
+    }
+
+    private void wsSaveAnchor(String id, View row)
+    {
+        wsAnchorId = id;
+        wsSavedScrollY = wsScroll == null ? 0 : wsScroll.getScrollY();
+        wsRestoreScroll = true;
+        try
+        {
+            if (row != null && wsScroll != null)
+            {
+                int[] rl = new int[2];
+                int[] sl = new int[2];
+                row.getLocationOnScreen(rl);
+                wsScroll.getLocationOnScreen(sl);
+                wsAnchorViewportOffset = rl[1] - sl[1];
+            }
+        }
+        catch (Throwable ignored)
+        {
         }
     }
 
@@ -9845,10 +11937,16 @@ public final class LauncherActivity extends Activity
             return;
         }
         wsInDetail = true;
-        wsList.setVisibility(View.GONE);
-        wsDetail.setVisibility(View.VISIBLE);
+        if (wsScroll != null)
+        {
+            wsScroll.setVisibility(View.GONE);
+        }
+        if (wsDetailScroll != null)
+        {
+            wsDetailScroll.setVisibility(View.VISIBLE);
+            wsDetailScroll.scrollTo(0, 0);
+        }
         wsDetail.removeAllViews();
-        wsScroll.scrollTo(0, 0);
         wsStatusPage.setText("读取详情…");
         final android.app.ProgressDialog dpd = new android.app.ProgressDialog(this);
         dpd.setMessage("正在加载…");
@@ -10207,6 +12305,133 @@ public final class LauncherActivity extends Activity
         }
     }
 
+    private File wsCollectionTrFile(String id)
+    {
+        return new File(game, "wsdesc/collection_" + id + ".txt");
+    }
+
+    private void wsAddCollectionTranslation(final LinearLayout body, final WsCollection col, final int size)
+    {
+        if (col.desc == null || col.desc.length() == 0)
+        {
+            return;
+        }
+        final TextView out = tv("", size, C_TEXT, false);
+        out.setVisibility(View.GONE);
+        out.setPadding(0, dp(6), 0, 0);
+        final TextView btn = btnBox("AI 翻译合集简介", null);
+        final TextView delBtn = btnBox("删除已保存译文", null);
+        delBtn.setVisibility(View.GONE);
+        final boolean keep = getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("wsKeepDesc", true);
+        final File f = wsCollectionTrFile(col.id);
+        if (keep && f.isFile())
+        {
+            String saved = read(f);
+            if (saved != null && saved.trim().length() > 0)
+            {
+                out.setText(saved.trim());
+                out.setVisibility(View.VISIBLE);
+                btn.setText("重新翻译");
+                delBtn.setVisibility(View.VISIBLE);
+            }
+        }
+        btn.setOnClickListener(new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                wsTranslateCollectionDesc(col.id, col.desc, out, btn, delBtn);
+            }
+        });
+        delBtn.setOnClickListener(new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                f.delete();
+                out.setText("");
+                out.setVisibility(View.GONE);
+                btn.setText("AI 翻译合集简介");
+                delBtn.setVisibility(View.GONE);
+                toast("已删除该合集的译文缓存");
+            }
+        });
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
+        bp.topMargin = dp(4);
+        body.addView(btn, bp);
+        LinearLayout.LayoutParams dp2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
+        dp2.topMargin = dp(2);
+        body.addView(delBtn, dp2);
+        body.addView(out);
+    }
+
+    private void wsTranslateCollectionDesc(final String id, final String desc, final TextView out, final TextView btn, final TextView delBtn)
+    {
+        if (desc == null || desc.length() == 0)
+        {
+            toast("合集没有简介");
+            return;
+        }
+        btn.setText("翻译中…");
+        btn.setEnabled(false);
+        JSONArray msgs = new JSONArray();
+        try
+        {
+            JSONObject m = new JSONObject();
+            m.put("role", "user");
+            String body = desc.length() > 3000 ? desc.substring(0, 3000) : desc;
+            m.put("content", "把下面这段 RimWorld 创意工坊合集简介翻译成简体中文，保留原有格式，只输出译文：\n\n" + body);
+            msgs.put(m);
+        }
+        catch (Exception ignored)
+        {
+        }
+        aiCall(msgs, "翻译合集简介", false, new AiCb()
+        {
+            @Override
+            public void ok(final String content)
+            {
+                runOnUiThread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        btn.setEnabled(true);
+                        if (content != null && content.trim().length() > 0)
+                        {
+                            String tr = content.trim();
+                            out.setText(tr);
+                            out.setVisibility(View.VISIBLE);
+                            btn.setText("重新翻译");
+                            boolean keep = getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("wsKeepDesc", true);
+                            if (keep)
+                            {
+                                try
+                                {
+                                    File f = wsCollectionTrFile(id);
+                                    f.getParentFile().mkdirs();
+                                    write(f, tr);
+                                    if (delBtn != null)
+                                    {
+                                        delBtn.setVisibility(View.VISIBLE);
+                                    }
+                                }
+                                catch (Throwable ignored)
+                                {
+                                }
+                            }
+                        }
+                        else
+                        {
+                            btn.setText("AI 翻译合集简介");
+                            toast("AI 没有返回内容");
+                        }
+                    }
+                });
+            }
+        });
+    }
+
     private void wsTranslateDesc(final String id, final String sdFull, final TextView transTv, final boolean keepDesc)
     {
         JSONArray msgs = new JSONArray();
@@ -10396,6 +12621,7 @@ public final class LauncherActivity extends Activity
                             target = new File(game, "Mods/" + id);
                         }
                         installWorkshopFolder(out, target);
+                        checkDownloadedPrereqs(target, t[1]);
                         t[2] = "完成";
                     }
                     else
@@ -10487,6 +12713,1007 @@ public final class LauncherActivity extends Activity
         return null;
     }
 
+    private void updateWsTagBtn()
+    {
+        if (wsTagBtn != null)
+        {
+            StringBuilder sb = new StringBuilder();
+            for (String tg : wsTags)
+            {
+                if (sb.length() > 0)
+                {
+                    sb.append('、');
+                }
+                sb.append(tg);
+            }
+            wsTagBtn.setText(sb.length() == 0 ? "标签：无" : ("标签：" + sb));
+        }
+    }
+
+    private static String wsCollectionIdFrom(String kw)
+    {
+        if (kw == null)
+        {
+            return null;
+        }
+        String s = kw.trim();
+        if (s.length() == 0)
+        {
+            return null;
+        }
+        if (s.startsWith("合集:"))
+        {
+            s = s.substring(3).trim();
+        }
+        else if (s.startsWith("合集："))
+        {
+            s = s.substring(3).trim();
+        }
+        else if (s.toLowerCase(Locale.US).startsWith("collection:"))
+        {
+            s = s.substring(11).trim();
+        }
+        else
+        {
+            int p = s.indexOf("id=");
+            if (p < 0)
+            {
+                return null;
+            }
+            StringBuilder d = new StringBuilder();
+            for (int i = p + 3; i < s.length(); i++)
+            {
+                char ch = s.charAt(i);
+                if (ch >= '0' && ch <= '9')
+                {
+                    d.append(ch);
+                }
+                else
+                {
+                    break;
+                }
+            }
+            s = d.toString();
+        }
+        StringBuilder d2 = new StringBuilder();
+        for (int i = 0; i < s.length(); i++)
+        {
+            char ch = s.charAt(i);
+            if (ch >= '0' && ch <= '9')
+            {
+                d2.append(ch);
+            }
+            else
+            {
+                break;
+            }
+        }
+        return d2.length() >= 5 ? d2.toString() : null;
+    }
+
+    private static boolean wsExplicitCollection(String kw)
+    {
+        if (kw == null)
+        {
+            return false;
+        }
+        String s = kw.trim();
+        return s.startsWith("合集:") || s.startsWith("合集：") || s.toLowerCase(Locale.US).startsWith("collection:");
+    }
+
+    private static org.json.JSONObject wsSteamPost(String url, String body) throws java.io.IOException
+    {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(30000);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+        c.setRequestProperty("User-Agent", "Mozilla/5.0");
+        java.io.OutputStream os = c.getOutputStream();
+        os.write(body.getBytes("UTF-8"));
+        os.close();
+        int code = c.getResponseCode();
+        java.io.InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        if (in == null)
+        {
+            throw new java.io.IOException("http " + code);
+        }
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0)
+        {
+            out.write(buf, 0, n);
+        }
+        in.close();
+        c.disconnect();
+        try
+        {
+            return new org.json.JSONObject(new String(out.toByteArray(), "UTF-8"));
+        }
+        catch (org.json.JSONException e)
+        {
+            throw new java.io.IOException("Steam 返回内容无法解析");
+        }
+    }
+
+    private static final class WsColItem
+    {
+        String id = "";
+        String title = "";
+        String desc = "";
+        String preview = "";
+        long updated;
+        boolean selected = true;
+    }
+
+    private static final class WsCollection
+    {
+        String id = "";
+        String title = "";
+        String desc = "";
+        String preview = "";
+        long updated;
+        java.util.ArrayList<WsColItem> items = new java.util.ArrayList<WsColItem>();
+    }
+
+    private void wsAddExpandableDesc(LinearLayout body, final String full, final int limit, int size)
+    {
+        if (full == null || full.length() == 0)
+        {
+            return;
+        }
+        final boolean[] expanded = new boolean[] { full.length() <= limit };
+        final String shortText = full.length() > limit ? (full.substring(0, limit) + "…") : full;
+        final TextView desc = tv(expanded[0] ? full : shortText, size, C_MUTED, false);
+        desc.setPadding(0, dp(6), 0, 0);
+        body.addView(desc);
+        if (full.length() <= limit)
+        {
+            return;
+        }
+        final TextView[] toggleRef = new TextView[1];
+        final TextView toggle = btnBox("展开全文 ▾", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                expanded[0] = !expanded[0];
+                desc.setText(expanded[0] ? full : shortText);
+                if (toggleRef[0] != null)
+                {
+                    toggleRef[0].setText(expanded[0] ? "收起全文 ▴" : "展开全文 ▾");
+                }
+            }
+        });
+        toggleRef[0] = toggle;
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
+        tp.topMargin = dp(2);
+        body.addView(toggle, tp);
+    }
+
+    private static String wsPlainText(String s)
+    {
+        if (s == null)
+        {
+            return "";
+        }
+        String x = s.replaceAll("<[^>]+>", " ").replaceAll("\\[[^\\]]*\\]", " ").replaceAll("\\s+", " ").trim();
+        return x;
+    }
+
+    private static String wsDateOf(long sec)
+    {
+        if (sec <= 0)
+        {
+            return "未知";
+        }
+        return new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date(sec * 1000L));
+    }
+
+    private void wsCollectionDialog(final String id, final boolean explicit)
+    {
+        final android.app.ProgressDialog pd = new android.app.ProgressDialog(this);
+        pd.setMessage("正在读取合集…");
+        pd.setCancelable(false);
+        pd.show();
+        new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                String err = null;
+                WsCollection col = new WsCollection();
+                col.id = id;
+                try
+                {
+                    org.json.JSONObject root = wsSteamPost("https://api.steampowered.com/ISteamRemoteStorage/GetCollectionDetails/v1/", "collectioncount=1&publishedfileids%5B0%5D=" + id);
+                    org.json.JSONObject resp = root.optJSONObject("response");
+                    org.json.JSONArray cdArr = resp == null ? null : resp.optJSONArray("collectiondetails");
+                    org.json.JSONObject cd = cdArr == null ? null : cdArr.optJSONObject(0);
+                    int res = cd == null ? 9 : cd.optInt("result", 9);
+                    org.json.JSONArray ch = cd == null ? null : cd.optJSONArray("children");
+                    if (res == 1 && ch != null)
+                    {
+                        for (int i = 0; i < ch.length(); i++)
+                        {
+                            org.json.JSONObject o = ch.optJSONObject(i);
+                            if (o == null)
+                            {
+                                continue;
+                            }
+                            String cid = o.optString("publishedfileid", "").trim();
+                            if (cid.length() < 5)
+                            {
+                                continue;
+                            }
+                            boolean dup = false;
+                            for (int k = 0; k < col.items.size(); k++)
+                            {
+                                if (col.items.get(k).id.equals(cid))
+                                {
+                                    dup = true;
+                                    break;
+                                }
+                            }
+                            if (dup)
+                            {
+                                continue;
+                            }
+                            WsColItem it = new WsColItem();
+                            it.id = cid;
+                            it.title = "合集项 #" + cid;
+                            col.items.add(it);
+                        }
+                    }
+                    if (col.items.size() > 0)
+                    {
+                        java.util.HashMap<String, WsColItem> byId = new java.util.HashMap<String, WsColItem>();
+                        for (int i = 0; i < col.items.size(); i++)
+                        {
+                            byId.put(col.items.get(i).id, col.items.get(i));
+                        }
+                        try
+                        {
+                            for (int base = 0; base < col.items.size(); base += 100)
+                            {
+                                int cnt = Math.min(100, col.items.size() - base);
+                                StringBuilder body = new StringBuilder("itemcount=").append(cnt);
+                                for (int k = 0; k < cnt; k++)
+                                {
+                                    body.append("&publishedfileids%5B").append(k).append("%5D=").append(col.items.get(base + k).id);
+                                }
+                                org.json.JSONObject rd = wsSteamPost("https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/", body.toString());
+                                org.json.JSONObject rr = rd.optJSONObject("response");
+                                org.json.JSONArray dd = rr == null ? null : rr.optJSONArray("publishedfiledetails");
+                                if (dd != null)
+                                {
+                                    for (int k = 0; k < dd.length(); k++)
+                                    {
+                                        org.json.JSONObject o = dd.optJSONObject(k);
+                                        if (o == null)
+                                        {
+                                            continue;
+                                        }
+                                        WsColItem it = byId.get(o.optString("publishedfileid", "").trim());
+                                        if (it == null)
+                                        {
+                                            continue;
+                                        }
+                                        String tt = o.optString("title", "").trim();
+                                        if (tt.length() > 0)
+                                        {
+                                            it.title = tt;
+                                        }
+                                        String ds = o.optString("description", "");
+                                        if (ds.length() == 0)
+                                        {
+                                            ds = o.optString("short_description", "");
+                                        }
+                                        it.desc = wsPlainText(ds);
+                                        it.preview = o.optString("preview_url", "");
+                                        it.updated = o.optLong("time_updated", 0);
+                                    }
+                                }
+                            }
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
+                        try
+                        {
+                            org.json.JSONObject h = wsSteamPost("https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/", "itemcount=1&publishedfileids%5B0%5D=" + id);
+                            org.json.JSONObject hr = h.optJSONObject("response");
+                            org.json.JSONArray hd = hr == null ? null : hr.optJSONArray("publishedfiledetails");
+                            org.json.JSONObject hi = hd == null ? null : hd.optJSONObject(0);
+                            if (hi != null)
+                            {
+                                col.title = hi.optString("title", "").trim();
+                                col.desc = wsPlainText(hi.optString("description", ""));
+                                col.preview = hi.optString("preview_url", "");
+                                col.updated = hi.optLong("time_updated", 0);
+                            }
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
+                    }
+                }
+                catch (Throwable e)
+                {
+                    err = e.getMessage() == null ? e.toString() : e.getMessage();
+                }
+                final String ferr = err;
+                final WsCollection fcol = col;
+                runOnUiThread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        try
+                        {
+                            pd.dismiss();
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
+                        if (ferr != null || fcol.items.size() == 0)
+                        {
+                            if (!explicit)
+                            {
+                                wsReturnToCollection = false;
+                                wsShowDetails(id);
+                                return;
+                            }
+                            new AlertDialog.Builder(LauncherActivity.this)
+                                .setTitle("合集订阅")
+                                .setMessage(ferr != null ? ("读取失败：" + ferr) : "这个链接不是合集（没有子项）或合集为空。要不要打开它的模组详情？")
+                                .setPositiveButton("打开模组详情", new DialogInterface.OnClickListener()
+                                {
+                                    @Override
+                                    public void onClick(DialogInterface d, int w)
+                                    {
+                                        wsReturnToCollection = false;
+                                        wsShowDetails(id);
+                                    }
+                                })
+                                .setNegativeButton("取消", null)
+                                .show();
+                            return;
+                        }
+                        wsCollection = fcol;
+                        wsCollectionMain();
+                    }
+                });
+            }
+        }, "PortCollectionFetch").start();
+    }
+
+    private int wsCollectionSelectedCount(WsCollection col)
+    {
+        int n = 0;
+        for (int i = 0; i < col.items.size(); i++)
+        {
+            if (col.items.get(i).selected)
+            {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private void wsCollectionMain()
+    {
+        final WsCollection col = wsCollection;
+        if (col == null)
+        {
+            return;
+        }
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), dp(6), dp(16), dp(4));
+        body.addView(tv(col.title.length() == 0 ? ("合集 #" + col.id) : col.title, 18, C_TEXT, true));
+        if (col.updated > 0)
+        {
+            body.addView(tv("更新 " + wsDateOf(col.updated) + " · " + col.items.size() + " 个模组", 11, C_MUTED, false));
+        }
+        if (col.desc.length() > 0)
+        {
+            wsAddExpandableDesc(body, col.desc, 260, 12);
+            wsAddCollectionTranslation(body, col, 12);
+        }
+        TextView hint = tv("可在详情页调整具体需要下载哪些模组。", 11, C_GOLD, false);
+        hint.setPadding(0, dp(8), 0, dp(4));
+        body.addView(hint);
+        int sel = wsCollectionSelectedCount(col);
+        body.addView(tv("已选 " + sel + " / 共 " + col.items.size() + " 个模组", 12, C_TEXT, true));
+        LinearLayout r = row();
+        r.setPadding(0, dp(8), 0, 0);
+        r.addView(btnBox("详情 / 调整模组", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                if (wsCollectionMainDlg != null)
+                {
+                    wsCollectionMainDlg.dismiss();
+                }
+                wsCollectionDetail();
+            }
+        }), btnWeight());
+        r.addView(btnPrimary("一键下载", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                wsCollectionConfirm();
+            }
+        }), btnWeight());
+        body.addView(r);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(body);
+        wsCollectionMainDlg = new AlertDialog.Builder(this)
+            .setTitle("合集")
+            .setView(sv)
+            .setNegativeButton("关闭", null)
+            .show();
+    }
+
+    private void wsCollectionDetail()
+    {
+        final WsCollection col = wsCollection;
+        if (col == null)
+        {
+            return;
+        }
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(14), dp(6), dp(14), dp(4));
+        body.addView(tv(col.title.length() == 0 ? ("合集 #" + col.id) : col.title, 17, C_TEXT, true));
+        if (col.desc.length() > 0)
+        {
+            wsAddExpandableDesc(body, col.desc, 400, 11);
+            wsAddCollectionTranslation(body, col, 11);
+        }
+        final EditText search = new EditText(this);
+        search.setHint("在合集内搜索模组…");
+        search.setSingleLine(true);
+        search.setTextSize(13);
+        search.setTextColor(C_TEXT);
+        search.setHintTextColor(0xFF6A7480);
+        search.setBackground(frame(C_CARD2, C_LINE, 4, false));
+        search.setPadding(dp(10), 0, dp(10), 0);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+        sp.topMargin = dp(6);
+        body.addView(search, sp);
+        LinearLayout br = row();
+        br.setPadding(0, dp(6), 0, dp(4));
+        br.addView(btnBox("全选", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                for (int i = 0; i < col.items.size(); i++)
+                {
+                    col.items.get(i).selected = true;
+                }
+                if (wsCollectionDetailDlg != null)
+                {
+                    wsCollectionDetailDlg.dismiss();
+                }
+                wsCollectionDetail();
+            }
+        }), btnWeight());
+        br.addView(btnBox("全不选", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                for (int i = 0; i < col.items.size(); i++)
+                {
+                    col.items.get(i).selected = false;
+                }
+                if (wsCollectionDetailDlg != null)
+                {
+                    wsCollectionDetailDlg.dismiss();
+                }
+                wsCollectionDetail();
+            }
+        }), btnWeight());
+        body.addView(br);
+        final LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        final java.util.ArrayList<View> rowViews = new java.util.ArrayList<View>();
+        final java.util.ArrayList<String> rowTexts = new java.util.ArrayList<String>();
+        for (int i = 0; i < col.items.size(); i++)
+        {
+            final WsColItem it = col.items.get(i);
+            LinearLayout row = row();
+            row.setPadding(dp(4), dp(6), dp(4), dp(6));
+            row.setBackground(press(C_CARD, 0, 4));
+            android.widget.ImageView thumb = new android.widget.ImageView(this);
+            thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            thumb.setBackground(option(false));
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(dp(46), dp(46));
+            tp.rightMargin = dp(8);
+            row.addView(thumb, tp);
+            if (it.preview != null && it.preview.length() > 0)
+            {
+                wsLoadThumb(thumb, it.preview);
+            }
+            LinearLayout tc = new LinearLayout(this);
+            tc.setOrientation(LinearLayout.VERTICAL);
+            tc.addView(tv(it.title, 13, C_TEXT, true));
+            String sub = it.desc.length() > 0 ? it.desc : ("#" + it.id);
+            if (sub.length() > 70)
+            {
+                sub = sub.substring(0, 70) + "…";
+            }
+            tc.addView(tv(sub, 11, C_MUTED, false));
+            if (it.updated > 0)
+            {
+                tc.addView(tv("更新 " + wsDateOf(it.updated), 10, C_MUTED, false));
+            }
+            row.addView(tc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final android.widget.CheckBox cb = new android.widget.CheckBox(this);
+            cb.setChecked(it.selected);
+            cb.setPadding(0, 0, 0, 0);
+            cb.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener()
+            {
+                @Override
+                public void onCheckedChanged(android.widget.CompoundButton b, boolean on)
+                {
+                    it.selected = on;
+                }
+            });
+            row.addView(cb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            row.setOnClickListener(new View.OnClickListener()
+            {
+                @Override
+                public void onClick(View v)
+                {
+                    if (wsCollectionDetailDlg != null)
+                    {
+                        wsCollectionDetailDlg.dismiss();
+                    }
+                    wsCollectionDetailDlg = null;
+                    wsReturnToCollection = true;
+                    wsShowDetails(it.id);
+                }
+            });
+            rows.addView(row);
+            rowViews.add(row);
+            rowTexts.add((it.title + " " + it.desc + " " + it.id).toLowerCase(Locale.US));
+        }
+        body.addView(rows);
+        search.addTextChangedListener(new android.text.TextWatcher()
+        {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after)
+            {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count)
+            {
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s)
+            {
+                String q = s.toString().trim().toLowerCase(Locale.US);
+                for (int i = 0; i < rowViews.size(); i++)
+                {
+                    rowViews.get(i).setVisibility(q.length() == 0 || rowTexts.get(i).contains(q) ? View.VISIBLE : View.GONE);
+                }
+            }
+        });
+        ScrollView sv = new ScrollView(this);
+        sv.addView(body);
+        final boolean[] beforeSel = new boolean[col.items.size()];
+        for (int i = 0; i < col.items.size(); i++)
+        {
+            beforeSel[i] = col.items.get(i).selected;
+        }
+        wsCollectionDetailDlg = new AlertDialog.Builder(this)
+            .setTitle("合集详情（勾选要下载的）")
+            .setView(sv)
+            .setPositiveButton("确定", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    wsCollectionMain();
+                }
+            })
+            .setNegativeButton("取消", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    for (int i = 0; i < col.items.size(); i++)
+                    {
+                        col.items.get(i).selected = beforeSel[i];
+                    }
+                }
+            })
+            .show();
+    }
+
+    private void wsCollectionConfirm()
+    {
+        final WsCollection col = wsCollection;
+        if (col == null)
+        {
+            return;
+        }
+        final java.util.ArrayList<WsColItem> picked = new java.util.ArrayList<WsColItem>();
+        for (int i = 0; i < col.items.size(); i++)
+        {
+            if (col.items.get(i).selected)
+            {
+                picked.add(col.items.get(i));
+            }
+        }
+        if (picked.size() == 0)
+        {
+            toast("没有勾选任何模组");
+            return;
+        }
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), dp(6), dp(16), dp(4));
+        body.addView(tv("确定下载以下 " + picked.size() + " 个模组吗？", 14, C_TEXT, true));
+        body.addView(tv("已安装的会重新下载/更新；点下面展开查看完整列表。", 11, C_MUTED, false));
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < picked.size(); i++)
+        {
+            WsColItem it = picked.get(i);
+            list.addView(tv("· " + it.title + "  #" + it.id, 12, C_MUTED, false));
+        }
+        list.setVisibility(View.GONE);
+        final TextView[] toggleRef = new TextView[1];
+        final TextView toggle = btnBox("展开列表 ▾", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                boolean show = list.getVisibility() != View.VISIBLE;
+                list.setVisibility(show ? View.VISIBLE : View.GONE);
+                if (toggleRef[0] != null)
+                {
+                    toggleRef[0].setText(show ? "收起列表 ▴" : "展开列表 ▾");
+                }
+            }
+        });
+        toggleRef[0] = toggle;
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+        tlp.topMargin = dp(8);
+        body.addView(toggle, tlp);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        llp.topMargin = dp(4);
+        body.addView(list, llp);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(body);
+        new AlertDialog.Builder(this)
+            .setTitle("确认下载")
+            .setView(sv)
+            .setPositiveButton("下载", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    for (int i = 0; i < picked.size(); i++)
+                    {
+                        wsQueueEnqueue(picked.get(i).id, picked.get(i).title);
+                    }
+                    toast("已加入下载队列：" + picked.size() + " 个");
+                }
+            })
+            .setNegativeButton("取消", null)
+            .setNeutralButton("调整", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    wsCollectionDetail();
+                }
+            })
+            .show();
+    }
+
+    private void searchWithCurrentWsFilters()
+    {
+        String kw = wsQueryBox == null ? "" : wsQueryBox.getText().toString().trim();
+        if (kw.length() > 0)
+        {
+            wsSortState = "trend";
+            wsDaysState = 0;
+        }
+        String colId = wsCollectionIdFrom(kw);
+        if (colId != null)
+        {
+            wsCollectionDialog(colId, wsExplicitCollection(kw));
+            return;
+        }
+        workshopSearch(kw, 1, false);
+    }
+
+    private void afterWsTagChanged(boolean small)
+    {
+        updateWsTagBtn();
+        if (small)
+        {
+            String q = wsDlgQuery == null ? "" : wsDlgQuery.getText().toString().trim();
+            if (q.length() > 0 && wsDlgSearchBtn != null)
+            {
+                wsDlgSearchBtn.performClick();
+                return;
+            }
+            toast("标签已更新");
+            return;
+        }
+        searchWithCurrentWsFilters();
+    }
+
+    private void showWsTagDialog(final boolean small)
+    {
+        final String[] verValues = new String[] { "1.7", "1.6", "1.5", "1.4", "1.3", "1.2", "1.1", "1.0", "0.19", "0.18", "0.17", "0.16", "0.15", "0.14" };
+        final String[] typeValues = new String[] { "Mod", "Translation", "Scenario" };
+        final String[] typeLabels = new String[] { "Mod（模组本体）", "Translation（翻译）", "Scenario（剧本）" };
+        final java.util.LinkedHashSet<String> picked = new java.util.LinkedHashSet<String>(wsTags);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), dp(8), dp(16), dp(4));
+        body.addView(tv("两个分组默认收起；点击分组展开后再勾选。多个标签按 AND（需同时满足）。", 11, C_MUTED, false));
+        final LinearLayout verContent = new LinearLayout(this);
+        verContent.setOrientation(LinearLayout.VERTICAL);
+        verContent.setVisibility(View.GONE);
+        final LinearLayout typeContent = new LinearLayout(this);
+        typeContent.setOrientation(LinearLayout.VERTICAL);
+        typeContent.setVisibility(View.GONE);
+        final TextView verHead = btnBox("版本（点击展开） ▾", null);
+        verHead.setOnClickListener(new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                boolean show = verContent.getVisibility() != View.VISIBLE;
+                verContent.setVisibility(show ? View.VISIBLE : View.GONE);
+                verHead.setText(show ? "版本（点击收起） ▴" : "版本（点击展开） ▾");
+            }
+        });
+        final TextView typeHead = btnBox("类型（点击展开） ▾", null);
+        typeHead.setOnClickListener(new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                boolean show = typeContent.getVisibility() != View.VISIBLE;
+                typeContent.setVisibility(show ? View.VISIBLE : View.GONE);
+                typeHead.setText(show ? "类型（点击收起） ▴" : "类型（点击展开） ▾");
+            }
+        });
+        LinearLayout verRow = null;
+        for (int i = 0; i < verValues.length; i++)
+        {
+            final String vv = verValues[i];
+            if (i % 3 == 0)
+            {
+                verRow = row();
+                verContent.addView(verRow);
+            }
+            android.widget.CheckBox cb = new android.widget.CheckBox(this);
+            cb.setText(vv);
+            cb.setTextSize(13);
+            cb.setTextColor(C_TEXT);
+            cb.setChecked(picked.contains(vv));
+            cb.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener()
+            {
+                @Override
+                public void onCheckedChanged(android.widget.CompoundButton b, boolean on)
+                {
+                    if (on)
+                    {
+                        picked.add(vv);
+                    }
+                    else
+                    {
+                        picked.remove(vv);
+                    }
+                }
+            });
+            verRow.addView(cb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        LinearLayout typeRow = row();
+        for (int i = 0; i < typeValues.length; i++)
+        {
+            final String tvv = typeValues[i];
+            android.widget.CheckBox cb = new android.widget.CheckBox(this);
+            cb.setText(typeLabels[i]);
+            cb.setTextSize(13);
+            cb.setTextColor(C_TEXT);
+            cb.setChecked(picked.contains(tvv));
+            cb.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener()
+            {
+                @Override
+                public void onCheckedChanged(android.widget.CompoundButton b, boolean on)
+                {
+                    if (on)
+                    {
+                        picked.add(tvv);
+                    }
+                    else
+                    {
+                        picked.remove(tvv);
+                    }
+                }
+            });
+            typeRow.addView(cb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        typeContent.addView(typeRow);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+        hp.topMargin = dp(6);
+        body.addView(verHead, hp);
+        body.addView(verContent);
+        LinearLayout.LayoutParams hp2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+        hp2.topMargin = dp(4);
+        body.addView(typeHead, hp2);
+        body.addView(typeContent);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(body);
+        new AlertDialog.Builder(this)
+            .setTitle("标签筛选（可多选）")
+            .setView(sv)
+            .setPositiveButton("应用", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    wsTags.clear();
+                    wsTags.addAll(picked);
+                    afterWsTagChanged(small);
+                }
+            })
+            .setNeutralButton("清除", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int w)
+                {
+                    wsTags.clear();
+                    afterWsTagChanged(small);
+                    toast("已清除标签筛选");
+                }
+            })
+            .setNegativeButton("取消", null)
+            .show();
+    }
+
+    private String wsWebSearch(String query, int page, String sort, int days)
+    {
+        String s = (sort == null || sort.length() == 0 || "textsearch".equals(sort)) ? "trend" : sort;
+        try
+        {
+            StringBuilder url = new StringBuilder("https://steamcommunity.com/workshop/browse/?appid=294100");
+            if (query != null && query.length() > 0)
+            {
+                url.append("&searchtext=").append(java.net.URLEncoder.encode(query, "UTF-8"));
+            }
+            url.append("&childpublishedfileid=0&browsesort=").append(s)
+                .append("&section=readytouseitems&actualsort=").append(s)
+                .append("&p=").append(page).append("&l=schinese&numperpage=30");
+            for (String tg : wsTags)
+            {
+                url.append("&requiredtags%5B%5D=").append(java.net.URLEncoder.encode(tg, "UTF-8"));
+            }
+            if (days > 0 && "trend".equals(s))
+            {
+                url.append("&days=").append(days);
+            }
+            java.net.URL target = new java.net.URL(url.toString());
+            java.net.HttpURLConnection c;
+            String ph = getSharedPreferences("launcher", MODE_PRIVATE).getString("wsProxyHost", "");
+            int pp = getSharedPreferences("launcher", MODE_PRIVATE).getInt("wsProxyPort", 0);
+            boolean direct = getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("wsDirect", false);
+            if (!direct && ph != null && ph.trim().length() > 0 && pp > 0)
+            {
+                c = (java.net.HttpURLConnection) target.openConnection(new java.net.Proxy(java.net.Proxy.Type.HTTP, new java.net.InetSocketAddress(ph.trim(), pp)));
+            }
+            else
+            {
+                c = (java.net.HttpURLConnection) target.openConnection();
+            }
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(30000);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0");
+            c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9");
+            int code = c.getResponseCode();
+            java.io.InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            if (in == null)
+            {
+                c.disconnect();
+                return "ERR:http " + code;
+            }
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0)
+            {
+                out.write(buf, 0, n);
+            }
+            in.close();
+            c.disconnect();
+            String html = new String(out.toByteArray(), "UTF-8");
+            StringBuilder res = new StringBuilder();
+            java.util.HashSet<String> seen = new java.util.HashSet<String>();
+            int pos = 0;
+            while (true)
+            {
+                int p = html.indexOf("publishedfileid", pos);
+                if (p < 0)
+                {
+                    break;
+                }
+                pos = p + 15;
+                int ds = -1;
+                for (int i = p + 15; i < html.length() && i < p + 40; i++)
+                {
+                    char ch = html.charAt(i);
+                    if (ch >= '0' && ch <= '9')
+                    {
+                        ds = i;
+                        break;
+                    }
+                }
+                if (ds < 0)
+                {
+                    continue;
+                }
+                int de = ds;
+                while (de < html.length() && html.charAt(de) >= '0' && html.charAt(de) <= '9')
+                {
+                    de++;
+                }
+                String id = html.substring(ds, de);
+                if (id.length() < 5 || !seen.add(id))
+                {
+                    continue;
+                }
+                int t2 = html.indexOf("title", de);
+                String title = id;
+                if (t2 >= 0 && t2 - de < 2500)
+                {
+                    int colon = html.indexOf(':', t2);
+                    if (colon > 0)
+                    {
+                        int j = colon + 1;
+                        while (j < html.length() && (html.charAt(j) == '\\' || html.charAt(j) == '"' || html.charAt(j) == ' ' || html.charAt(j) == '\n' || html.charAt(j) == '\r' || html.charAt(j) == '\t'))
+                        {
+                            j++;
+                        }
+                        int e = j;
+                        while (e < html.length() && html.charAt(e) != '"' && html.charAt(e) != '\\')
+                        {
+                            e++;
+                        }
+                        if (e > j)
+                        {
+                            title = html.substring(j, e);
+                        }
+                    }
+                }
+                res.append(id).append('\t').append(title).append('\n');
+            }
+            return res.toString();
+        }
+        catch (Throwable e)
+        {
+            return "ERR:" + (e.getMessage() == null ? e.toString() : e.getMessage());
+        }
+    }
+
     private void workshopSearch(final String kw, final int pageNo, final boolean append)
     {
         if (wsList == null || wsStatusPage == null)
@@ -10500,6 +13727,10 @@ public final class LauncherActivity extends Activity
         {
             wsList.removeAllViews();
             wsShowList();
+            if (wsScroll != null)
+            {
+                wsScroll.scrollTo(0, 0);
+            }
         }
         else if (wsMoreBtn != null && wsMoreBtn.getParent() == wsList)
         {
@@ -10514,7 +13745,7 @@ public final class LauncherActivity extends Activity
             @Override
             public void run()
             {
-                final String r = port17.workshop.Bridge.search(294100L, kw, pageNo, wsSortState, wsDaysState);
+                final String r = wsWebSearch(kw, pageNo, wsSortState, "trend".equals(wsSortState) ? wsDaysState : 0);
                 java.util.List<String> idList = new ArrayList<String>();
                 if (r != null && !r.startsWith("ERR:"))
                 {
@@ -10647,11 +13878,14 @@ public final class LauncherActivity extends Activity
                                 tcol.addView(tv(sdescRow, 11, C_MUTED, false));
                             }
                             rowBox.addView(tcol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                            rowBox.setTag(id);
                             rowBox.setOnClickListener(new View.OnClickListener()
                             {
                                 @Override
                                 public void onClick(View v)
                                 {
+                                    wsReturnToCollection = false;
+                                    wsSaveAnchor(id, v);
                                     wsShowDetails(id);
                                 }
                             });
@@ -10676,7 +13910,8 @@ public final class LauncherActivity extends Activity
                             });
                             wsList.addView(wsMoreBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
                         }
-                        wsStatusPage.setText(n > 0 ? (append ? ("已加载第 " + pageNo + " 页：" + n + " 条") : ("找到 " + n + " 条，点一条看详情")) : "没有搜索到结果");
+                        wsListStatus = n > 0 ? (append ? ("已加载第 " + pageNo + " 页：" + n + " 条") : ("找到 " + n + " 条，点一条看详情")) : "没有搜索到结果";
+                        wsStatusPage.setText(wsListStatus);
                     }
                 });
             }
@@ -10689,6 +13924,11 @@ public final class LauncherActivity extends Activity
         SharedPreferences sp = getSharedPreferences("launcher", MODE_PRIVATE);
         String h = sp.getString("wsProxyHost", "");
         int p = sp.getInt("wsProxyPort", 0);
+        if (sp.getBoolean("wsDirect", false))
+        {
+            port17.workshop.Bridge.setProxy("", 0);
+            return;
+        }
         if (h != null && h.length() > 0 && p > 0)
         {
             port17.workshop.Bridge.setProxy(h, p);
@@ -10934,6 +14174,23 @@ public final class LauncherActivity extends Activity
         plp.topMargin = dp(6);
         c1.addView(port, plp);
         c1.addView(tv("工坊的搜索/详情/下载走 HTTPS（api.steampowered.com、steamcommunity.com、Steam CM），填了代理后都走它。", 11, C_MUTED, false));
+        wsDirectBox = new android.widget.CheckBox(this);
+        wsDirectBox.setText("Steam 直连加速：忽略上面的代理，直连 CM/CDN（WS-443 优先，失败回退 TCP）");
+        wsDirectBox.setTextSize(12);
+        wsDirectBox.setTextColor(C_TEXT);
+        wsDirectBox.setChecked(sp.getBoolean("wsDirect", false));
+        c1.addView(wsDirectBox);
+        TextView probeBtn = btnBox("探测 Steam CM 节点（实验，直连）", new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                probeSteamCm();
+            }
+        });
+        LinearLayout.LayoutParams pbp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+        pbp.topMargin = dp(6);
+        c1.addView(probeBtn, pbp);
         box.addView(c1);
 
         LinearLayout c2 = card();
@@ -11073,10 +14330,151 @@ public final class LauncherActivity extends Activity
         wsSettingsDlg.show();
     }
 
+    private void probeSteamCm()
+    {
+        final android.app.ProgressDialog pd = new android.app.ProgressDialog(this);
+        pd.setMessage("正在探测 Steam CM 节点（直连）…");
+        pd.setCancelable(false);
+        pd.show();
+        new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                String msg;
+                try
+                {
+                    String api = "https://api.steampowered.com/ISteamDirectory/GetCMList/v1/?cellid=0&cmtype=websockets";
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(api).openConnection();
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(15000);
+                    c.setRequestProperty("User-Agent", "Mozilla/5.0");
+                    java.io.InputStream in = c.getInputStream();
+                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0)
+                    {
+                        out.write(buf, 0, n);
+                    }
+                    in.close();
+                    c.disconnect();
+                    org.json.JSONObject root = new org.json.JSONObject(new String(out.toByteArray(), "UTF-8"));
+                    org.json.JSONObject resp = root.optJSONObject("response");
+                    org.json.JSONArray arr = resp == null ? null : resp.optJSONArray("serverlist_websockets");
+                    if (arr == null && resp != null)
+                    {
+                        arr = resp.optJSONArray("serverlist");
+                    }
+                    if (arr == null || arr.length() == 0)
+                    {
+                        msg = "Steam 没有返回 CM 节点列表。";
+                    }
+                    else
+                    {
+                        StringBuilder res = new StringBuilder();
+                        int[] bestMs = new int[] { Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE };
+                        String[] bestHost = new String[5];
+                        int tried = 0;
+                        int ok = 0;
+                        for (int i = 0; i < arr.length() && tried < 24; i++)
+                        {
+                            String ep = arr.optString(i, "");
+                            int colon = ep.lastIndexOf(':');
+                            if (colon <= 0)
+                            {
+                                continue;
+                            }
+                            String host = ep.substring(0, colon);
+                            int port = 443;
+                            try
+                            {
+                                port = Integer.parseInt(ep.substring(colon + 1));
+                            }
+                            catch (Throwable ignored)
+                            {
+                            }
+                            tried++;
+                            long t0 = System.currentTimeMillis();
+                            java.net.Socket s = new java.net.Socket();
+                            try
+                            {
+                                s.connect(new java.net.InetSocketAddress(host, port), 1500);
+                                int ms = (int) (System.currentTimeMillis() - t0);
+                                ok++;
+                                for (int k = 0; k < bestMs.length; k++)
+                                {
+                                    if (ms < bestMs[k])
+                                    {
+                                        for (int j = bestMs.length - 1; j > k; j--)
+                                        {
+                                            bestMs[j] = bestMs[j - 1];
+                                            bestHost[j] = bestHost[j - 1];
+                                        }
+                                        bestMs[k] = ms;
+                                        bestHost[k] = host + ":" + port;
+                                        break;
+                                    }
+                                }
+                            }
+                            catch (Throwable ignored)
+                            {
+                            }
+                            finally
+                            {
+                                try
+                                {
+                                    s.close();
+                                }
+                                catch (Throwable ignored)
+                                {
+                                }
+                            }
+                        }
+                        res.append("共收到 ").append(arr.length()).append(" 个节点，直连测试 ").append(tried).append(" 个，成功 ").append(ok).append(" 个。\n");
+                        res.append("最快节点（这只是诊断，下载仍由工坊内核自动选择）：\n");
+                        for (int k = 0; k < bestHost.length; k++)
+                        {
+                            if (bestHost[k] != null)
+                            {
+                                res.append("  #").append(k + 1).append(" ").append(bestHost[k]).append("  ").append(bestMs[k]).append(" ms\n");
+                            }
+                        }
+                        msg = res.toString();
+                    }
+                }
+                catch (Throwable e)
+                {
+                    msg = "探测失败：" + (e.getMessage() == null ? e.toString() : e.getMessage());
+                }
+                final String fm = msg;
+                runOnUiThread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        try
+                        {
+                            pd.dismiss();
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
+                        new AlertDialog.Builder(LauncherActivity.this)
+                            .setTitle("Steam CM 节点探测（直连）")
+                            .setMessage(fm)
+                            .setPositiveButton("好", null)
+                            .show();
+                    }
+                });
+            }
+        }, "PortSteamProbe").start();
+    }
+
     private void wsSaveSettings(boolean keepDesc, boolean autoTrans, boolean swapDesc, String hostStr, int portVal)
     {
         SharedPreferences sp = getSharedPreferences("launcher", MODE_PRIVATE);
-        sp.edit().putString("wsProxyHost", hostStr).putInt("wsProxyPort", portVal).putBoolean("wsKeepDesc", keepDesc).putBoolean("wsAutoTranslate", autoTrans).putBoolean("wsSwapDesc", swapDesc).apply();
+        sp.edit().putString("wsProxyHost", hostStr).putInt("wsProxyPort", portVal).putBoolean("wsKeepDesc", keepDesc).putBoolean("wsAutoTranslate", autoTrans).putBoolean("wsSwapDesc", swapDesc).putBoolean("wsDirect", wsDirectBox != null && wsDirectBox.isChecked()).apply();
         if (!keepDesc)
         {
             deleteDescTranslations();
@@ -11098,18 +14496,31 @@ public final class LauncherActivity extends Activity
         q.setBackground(frame(C_CARD2, C_LINE, 4, false));
         q.setPadding(dp(10), 0, dp(10), 0);
         box.addView(q, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+        wsDlgQuery = q;
         LinearLayout btns = row();
         btns.setPadding(0, dp(6), 0, 0);
         TextView searchBtn = btnBox("搜索", null);
+        wsDlgSearchBtn = searchBtn;
         TextView detailBtn = btnBox("查看 / 下载", null);
+        TextView tagBtn = btnBox("标签", null);
         btns.addView(searchBtn, btnWeight());
         btns.addView(detailBtn, btnWeight());
+        btns.addView(tagBtn, btnWeight());
+        tagBtn.setOnClickListener(new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                showWsTagDialog(true);
+            }
+        });
         box.addView(btns);
         final String[] sortCodes = { "trend", "mostrecent", "lastupdated", "totaluniquesubscribers" };
         final String[] sortNames = { "热门", "最新发布", "最近更新", "订阅最多" };
         final String[] sortState = { "trend" };
         LinearLayout sortRow = row();
         final TextView[] sortChips = new TextView[sortNames.length];
+        wsDlgSortChips = sortChips;
         for (int si = 0; si < sortNames.length; si++)
         {
             final String sc = sortCodes[si];
@@ -11123,6 +14534,14 @@ public final class LauncherActivity extends Activity
                     {
                         styleChip(sortChips[k], sortCodes[k].equals(sc));
                     }
+                    boolean tw = "trend".equals(sc);
+                    if (wsDlgRangeChips != null)
+                    {
+                        for (int k = 0; k < wsDlgRangeChips.length; k++)
+                        {
+                            wsDlgRangeChips[k].setAlpha(tw ? 1f : 0.35f);
+                        }
+                    }
                 }
             });
             sortRow.addView(sortChips[si]);
@@ -11132,11 +14551,12 @@ public final class LauncherActivity extends Activity
         hsSort.setHorizontalScrollBarEnabled(false);
         hsSort.addView(sortRow);
         box.addView(hsSort, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        final int[] daysCodes = { 7, 30, 90, 180, 365, 0 };
-        final String[] daysNames = { "本周", "30天", "3个月", "6个月", "1年", "全部时间" };
+        final int[] daysCodes = { 1, 7, 30, 90, 180, 365, 0 };
+        final String[] daysNames = { "今日", "本周", "30天", "3个月", "6个月", "1年", "全部时间" };
         final int[] daysState = { 7 };
         LinearLayout rangeRow = row();
         final TextView[] rangeChips = new TextView[daysNames.length];
+        wsDlgRangeChips = rangeChips;
         for (int di = 0; di < daysNames.length; di++)
         {
             final int dc = daysCodes[di];
@@ -11145,6 +14565,11 @@ public final class LauncherActivity extends Activity
                 @Override
                 public void onClick(View v)
                 {
+                    if (!"trend".equals(sortState[0]))
+                    {
+                        toast("时间筛选只对「热门」有效");
+                        return;
+                    }
                     daysState[0] = dc;
                     for (int k = 0; k < rangeChips.length; k++)
                     {
@@ -11180,6 +14605,22 @@ public final class LauncherActivity extends Activity
                     toast("先输入关键词");
                     return;
                 }
+                sortState[0] = "trend";
+                daysState[0] = 0;
+                if (wsDlgSortChips != null)
+                {
+                    for (int k = 0; k < wsDlgSortChips.length; k++)
+                    {
+                        styleChip(wsDlgSortChips[k], k == 0);
+                    }
+                }
+                if (wsDlgRangeChips != null)
+                {
+                    for (int k = 0; k < wsDlgRangeChips.length; k++)
+                    {
+                        styleChip(wsDlgRangeChips[k], k == 6);
+                    }
+                }
                 status.setText("搜索中…");
                 list.removeAllViews();
                 new Thread(new Runnable()
@@ -11187,7 +14628,7 @@ public final class LauncherActivity extends Activity
                     @Override
                     public void run()
                     {
-                        final String r = port17.workshop.Bridge.search(294100L, kw, 1, sortState[0], daysState[0]);
+                        final String r = wsWebSearch(kw, 1, sortState[0], "trend".equals(sortState[0]) ? daysState[0] : 0);
                         java.util.List<String> idList = new ArrayList<String>();
                         if (r != null && !r.startsWith("ERR:"))
                         {
@@ -11595,6 +15036,7 @@ public final class LauncherActivity extends Activity
                                     target = new File(game, "Mods/" + id);
                                 }
                                 installWorkshopFolder(out, target);
+                                checkDownloadedPrereqs(target, null);
                                 status.setText("已安装到 " + target.getParentFile().getName() + "/" + target.getName() + "（" + message + "）。回到模组页刷新，启用后保存并打开游戏；首次启用时游戏会自动处理程序集。");
                                 loadAsync();
                             }
@@ -11603,6 +15045,739 @@ public final class LauncherActivity extends Activity
                 });
             }
         }).start();
+    }
+
+    private String readTextFile(File f)
+    {
+        try
+        {
+            java.io.FileInputStream in = new java.io.FileInputStream(f);
+            try
+            {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) > 0)
+                {
+                    out.write(buf, 0, n);
+                }
+                return new String(out.toByteArray(), "UTF-8");
+            }
+            finally
+            {
+                in.close();
+            }
+        }
+        catch (Throwable e)
+        {
+            return null;
+        }
+    }
+
+    private File findAboutXml(File dir, int depth)
+    {
+        if (dir == null || depth > 3 || !dir.isDirectory())
+        {
+            return null;
+        }
+        File a = new File(dir, "About/About.xml");
+        if (a.isFile())
+        {
+            return a;
+        }
+        File[] fs = dir.listFiles();
+        if (fs == null)
+        {
+            return null;
+        }
+        for (int i = 0; i < fs.length; i++)
+        {
+            if (fs[i].isDirectory())
+            {
+                File r = findAboutXml(fs[i], depth + 1);
+                if (r != null)
+                {
+                    return r;
+                }
+            }
+        }
+        return null;
+    }
+
+    private void scanPackageIds(File dir, int depth, java.util.HashSet<String> out)
+    {
+        if (dir == null || depth > 2 || !dir.isDirectory())
+        {
+            return;
+        }
+        File a = new File(dir, "About/About.xml");
+        if (a.isFile())
+        {
+            String x = readTextFile(a);
+            String id = ownPackageId(x);
+            if (id != null)
+            {
+                out.add(id.toLowerCase(java.util.Locale.US));
+            }
+        }
+        File[] fs = dir.listFiles();
+        if (fs == null)
+        {
+            return;
+        }
+        for (int i = 0; i < fs.length; i++)
+        {
+            if (fs[i].isDirectory())
+            {
+                scanPackageIds(fs[i], depth + 1, out);
+            }
+        }
+    }
+
+    private void openWorkshopSearch(final String query)
+    {
+        try
+        {
+            if (wsOverlay != null && wsOverlay.getVisibility() == View.VISIBLE)
+            {
+                if (wsQueryBox != null)
+                {
+                    wsQueryBox.setText(query);
+                    workshopSearch(query, 1, false);
+                }
+                return;
+            }
+            openWorkshopDialog();
+            ui.postDelayed(new Runnable()
+            {
+                @Override
+                public void run()
+                {
+                    try
+                    {
+                        if (wsDlgQuery != null && wsDlgSearchBtn != null)
+                        {
+                            wsDlgQuery.setText(query);
+                            wsDlgSearchBtn.performClick();
+                        }
+                    }
+                    catch (Throwable ignored)
+                    {
+                    }
+                }
+            }, 350);
+        }
+        catch (Throwable ignored)
+        {
+        }
+    }
+
+    private void wsDownloadPrereqs(final java.util.List<String> deps)
+    {
+        final android.app.ProgressDialog pd = new android.app.ProgressDialog(this);
+        pd.setMessage("正在工坊查找前置…");
+        pd.setCancelable(false);
+        pd.show();
+        new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                final java.util.ArrayList<String[]> found = new java.util.ArrayList<String[]>();
+                final java.util.ArrayList<String> notFound = new java.util.ArrayList<String>();
+                for (String dep : deps)
+                {
+                    try
+                    {
+                        String r = wsWebSearch(dep, 1, "trend", 0);
+                        String[] hit = null;
+                        if (r != null && !r.startsWith("ERR:"))
+                        {
+                            for (String line : r.split("\n"))
+                            {
+                                String s = line.trim();
+                                if (s.length() == 0)
+                                {
+                                    continue;
+                                }
+                                String[] parts = s.split("\t", 2);
+                                if (parts.length > 0 && parts[0].length() > 0)
+                                {
+                                    hit = new String[] { dep, parts[0], parts.length > 1 ? parts[1] : parts[0] };
+                                    break;
+                                }
+                            }
+                        }
+                        if (hit != null)
+                        {
+                            found.add(hit);
+                        }
+                        else
+                        {
+                            notFound.add(dep);
+                        }
+                    }
+                    catch (Throwable e)
+                    {
+                        notFound.add(dep);
+                    }
+                }
+                runOnUiThread(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        try
+                        {
+                            pd.dismiss();
+                        }
+                        catch (Throwable ignored)
+                        {
+                        }
+                        if (found.isEmpty())
+                        {
+                            toast("工坊没搜到对应的前置");
+                            if (!deps.isEmpty())
+                            {
+                                openWorkshopSearch(deps.get(0));
+                            }
+                            return;
+                        }
+                        StringBuilder sb = new StringBuilder();
+                        for (int i = 0; i < found.size(); i++)
+                        {
+                            String[] f = found.get(i);
+                            sb.append("· ").append(f[0]).append(" → ").append(f[2]).append(" (#").append(f[1]).append(")\n");
+                        }
+                        if (!notFound.isEmpty())
+                        {
+                            sb.append("\n没搜到（可去工坊手动搜）：");
+                            for (int i = 0; i < notFound.size(); i++)
+                            {
+                                sb.append("\n  · ").append(notFound.get(i));
+                            }
+                            sb.append("\n");
+                        }
+                        sb.append("\n是否把找到的前置全部加入下载队列？");
+                        new AlertDialog.Builder(LauncherActivity.this)
+                            .setTitle("找到 " + found.size() + " 个前置")
+                            .setMessage(sb.toString())
+                            .setPositiveButton("加入下载队列", new DialogInterface.OnClickListener()
+                            {
+                                @Override
+                                public void onClick(DialogInterface d, int which)
+                                {
+                                    for (int i = 0; i < found.size(); i++)
+                                    {
+                                        String[] f = found.get(i);
+                                        wsQueueEnqueue(f[1], f[2]);
+                                    }
+                                }
+                            })
+                            .setNegativeButton("取消", null)
+                            .show();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private boolean copyTreeTo(File src, File dst)
+    {
+        try
+        {
+            if (src.isDirectory())
+            {
+                if (!dst.exists() && !dst.mkdirs())
+                {
+                    return false;
+                }
+                File[] cs = src.listFiles();
+                if (cs != null)
+                {
+                    for (int i = 0; i < cs.length; i++)
+                    {
+                        if (!copyTreeTo(cs[i], new File(dst, cs[i].getName())))
+                        {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+            if (src.isFile())
+            {
+                File par = dst.getParentFile();
+                if (par != null)
+                {
+                    par.mkdirs();
+                }
+                java.io.FileInputStream in = new java.io.FileInputStream(src);
+                java.io.FileOutputStream out = new java.io.FileOutputStream(dst);
+                try
+                {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0)
+                    {
+                        out.write(buf, 0, n);
+                    }
+                }
+                finally
+                {
+                    in.close();
+                    out.close();
+                }
+                return true;
+            }
+            return true;
+        }
+        catch (Throwable e)
+        {
+            return false;
+        }
+    }
+
+    private void backupInstalledMod(File dst)
+    {
+        try
+        {
+            if (dst == null || !dst.isDirectory())
+            {
+                return;
+            }
+            File root = new File(game, "ModBackups");
+            root.mkdirs();
+            String ts = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new java.util.Date());
+            File bak = new File(root, dst.getName() + "-" + ts);
+            int n = 1;
+            while (bak.exists())
+            {
+                bak = new File(root, dst.getName() + "-" + ts + "-" + (n++));
+            }
+            if (!copyTreeTo(dst, bak))
+            {
+                wsDeleteTree(bak);
+                return;
+            }
+            try
+            {
+                java.io.FileWriter fw = new java.io.FileWriter(new File(bak, "target.txt"));
+                fw.write(dst.getAbsolutePath());
+                fw.close();
+            }
+            catch (Throwable ignored)
+            {
+            }
+            File[] all = root.listFiles();
+            if (all != null)
+            {
+                java.util.ArrayList<File> same = new java.util.ArrayList<File>();
+                for (int i = 0; i < all.length; i++)
+                {
+                    if (all[i].isDirectory() && all[i].getName().startsWith(dst.getName() + "-"))
+                    {
+                        same.add(all[i]);
+                    }
+                }
+                java.util.Collections.sort(same, new java.util.Comparator<File>()
+                {
+                    @Override
+                    public int compare(File a, File b)
+                    {
+                        return b.getName().compareTo(a.getName());
+                    }
+                });
+                for (int i = 3; i < same.size(); i++)
+                {
+                    wsDeleteTree(same.get(i));
+                }
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
+    }
+
+    private android.graphics.Bitmap loadThemeBackground(boolean landscape)
+    {
+        try
+        {
+            String name = getSharedPreferences("launcher", MODE_PRIVATE).getString("theme", "");
+            if (name == null || name.length() == 0)
+            {
+                return null;
+            }
+            File dir = new File(game, "themes/" + name);
+            File f = new File(dir, landscape ? "home_bg_landscape.jpg" : "home_bg_portrait.jpg");
+            if (!f.isFile())
+            {
+                f = new File(dir, landscape ? "home_bg_portrait.jpg" : "home_bg_landscape.jpg");
+            }
+            if (!f.isFile())
+            {
+                return null;
+            }
+            return android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+        }
+        catch (Throwable e)
+        {
+            return null;
+        }
+    }
+
+    private void themeDialog()
+    {
+        final File root = new File(game, "themes");
+        root.mkdirs();
+        File[] fs = root.listFiles();
+        java.util.ArrayList<String> names = new java.util.ArrayList<String>();
+        if (fs != null)
+        {
+            for (int i = 0; i < fs.length; i++)
+            {
+                if (fs[i].isDirectory())
+                {
+                    names.add(fs[i].getName());
+                }
+            }
+        }
+        final String[] labels = new String[names.size() + 1];
+        labels[0] = "默认（无主题）";
+        for (int i = 0; i < names.size(); i++)
+        {
+            labels[i + 1] = names.get(i);
+        }
+        final String current = getSharedPreferences("launcher", MODE_PRIVATE).getString("theme", "");
+        AlertDialog.Builder ab = new AlertDialog.Builder(this)
+            .setTitle("主题（美化包）")
+            .setItems(labels, new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int which)
+                {
+                    String name = which == 0 ? "" : labels[which];
+                    getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("theme", name).apply();
+                    toast(name.length() == 0 ? "主题：默认" : ("主题：" + name));
+                    recreate();
+                }
+            })
+            .setNeutralButton("导入主题 ZIP…", new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int which)
+                {
+                    try
+                    {
+                        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        i.addCategory(Intent.CATEGORY_OPENABLE);
+                        i.setType("application/zip");
+                        startActivityForResult(i, REQ_THEME_ZIP);
+                    }
+                    catch (Throwable e)
+                    {
+                        toast("打不开文件选择器：" + e.getMessage());
+                    }
+                }
+            })
+            .setNegativeButton("关闭", null);
+        if (current != null && current.length() > 0)
+        {
+            ab.setMessage("当前主题：" + current + "\n把主题 ZIP（根目录含 home_bg_portrait.jpg / home_bg_landscape.jpg）导入后可在这里选择。");
+        }
+        else
+        {
+            ab.setMessage("把主题 ZIP（根目录含 home_bg_portrait.jpg / home_bg_landscape.jpg）导入后可在这里选择。");
+        }
+        ab.show();
+    }
+
+    private void importThemeZip(final android.net.Uri uri)
+    {
+        toast("正在导入主题…");
+        new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                String name = "theme";
+                String err = null;
+                try
+                {
+                    String last = uri.getLastPathSegment();
+                    if (last != null)
+                    {
+                        int slash = Math.max(last.lastIndexOf('/'), last.lastIndexOf(':'));
+                        if (slash >= 0)
+                        {
+                            last = last.substring(slash + 1);
+                        }
+                        if (last.toLowerCase(Locale.US).endsWith(".zip"))
+                        {
+                            last = last.substring(0, last.length() - 4);
+                        }
+                        if (last.length() > 0)
+                        {
+                            name = last;
+                        }
+                    }
+                    name = name.replaceAll("[^A-Za-z0-9_\\-\\u4e00-\\u9fff]", "_");
+                    File dir = new File(game, "themes/" + name);
+                    wsDeleteTree(dir);
+                    dir.mkdirs();
+                    InputStream raw = getContentResolver().openInputStream(uri);
+                    if (raw == null)
+                    {
+                        throw new java.io.IOException("无法打开文件");
+                    }
+                    java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(raw);
+                    int n = 0;
+                    java.util.zip.ZipEntry e;
+                    try
+                    {
+                        while ((e = zin.getNextEntry()) != null)
+                        {
+                            String en = e.getName().replace('\\', '/');
+                            if (en.startsWith("/") || en.contains("../"))
+                            {
+                                continue;
+                            }
+                            File dst = new File(dir, en);
+                            if (e.isDirectory() || en.endsWith("/"))
+                            {
+                                dst.mkdirs();
+                                continue;
+                            }
+                            File par = dst.getParentFile();
+                            if (par != null)
+                            {
+                                par.mkdirs();
+                            }
+                            OutputStream os = new FileOutputStream(dst);
+                            try
+                            {
+                                byte[] buf = new byte[16384];
+                                int r;
+                                while ((r = zin.read(buf)) > 0)
+                                {
+                                    os.write(buf, 0, r);
+                                }
+                            }
+                            finally
+                            {
+                                os.close();
+                            }
+                            n++;
+                        }
+                    }
+                    finally
+                    {
+                        zin.close();
+                    }
+                    if (n == 0)
+                    {
+                        throw new java.io.IOException("压缩包里没有文件");
+                    }
+                    getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("theme", name).apply();
+                }
+                catch (Throwable e)
+                {
+                    err = e.getMessage() == null ? e.toString() : e.getMessage();
+                }
+                final String errFinal = err;
+                final String themeName = name;
+                ui.post(new Runnable()
+                {
+                    @Override
+                    public void run()
+                    {
+                        if (errFinal == null)
+                        {
+                            toast("主题已导入并应用：" + themeName);
+                            recreate();
+                        }
+                        else
+                        {
+                            toast("导入主题失败：" + errFinal);
+                        }
+                    }
+                });
+            }
+        }, "PortThemeImport").start();
+    }
+
+    private void modBackupDialog()
+    {
+        final File root = new File(game, "ModBackups");
+        File[] fs = root.listFiles();
+        java.util.ArrayList<File> list = new java.util.ArrayList<File>();
+        if (fs != null)
+        {
+            for (int i = 0; i < fs.length; i++)
+            {
+                if (fs[i].isDirectory() && new File(fs[i], "target.txt").isFile())
+                {
+                    list.add(fs[i]);
+                }
+            }
+        }
+        if (list.isEmpty())
+        {
+            toast("还没有备份（工坊更新时会自动备份）");
+            return;
+        }
+        java.util.Collections.sort(list, new java.util.Comparator<File>()
+        {
+            @Override
+            public int compare(File a, File b)
+            {
+                return b.getName().compareTo(a.getName());
+            }
+        });
+        final String[] names = new String[list.size()];
+        for (int i = 0; i < list.size(); i++)
+        {
+            names[i] = list.get(i).getName();
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("模组备份 / 回滚（" + list.size() + "）")
+            .setItems(names, new DialogInterface.OnClickListener()
+            {
+                @Override
+                public void onClick(DialogInterface d, int which)
+                {
+                    final File bak = list.get(which);
+                    new AlertDialog.Builder(LauncherActivity.this)
+                        .setTitle("回滚到这个备份？")
+                        .setMessage("备份：" + bak.getName() + "\n将覆盖当前同名模组目录，存档和其它模组不动。")
+                        .setPositiveButton("回滚", new DialogInterface.OnClickListener()
+                        {
+                            @Override
+                            public void onClick(DialogInterface d2, int w2)
+                            {
+                                try
+                                {
+                                    String tgtPath = readTextFile(new File(bak, "target.txt"));
+                                    if (tgtPath == null)
+                                    {
+                                        return;
+                                    }
+                                    File tgt = new File(tgtPath.trim());
+                                    wsDeleteTree(tgt);
+                                    if (copyTreeTo(bak, tgt))
+                                    {
+                                        new File(tgt, "target.txt").delete();
+                                        toast("已回滚：" + bak.getName());
+                                        loadAsync();
+                                    }
+                                    else
+                                    {
+                                        toast("回滚失败");
+                                    }
+                                }
+                                catch (Throwable e)
+                                {
+                                    toast("回滚失败：" + e.getMessage());
+                                }
+                            }
+                        })
+                        .setNegativeButton("取消", null)
+                        .show();
+                }
+            })
+            .setNegativeButton("关闭", null)
+            .show();
+    }
+
+    private void checkDownloadedPrereqs(final File installed, final String title)
+    {
+        try
+        {
+            File about = findAboutXml(installed, 0);
+            if (about == null)
+            {
+                return;
+            }
+            String xml = readTextFile(about);
+            if (xml == null)
+            {
+                return;
+            }
+            final String self = ownPackageId(xml);
+            java.util.List<String> deps = new java.util.ArrayList<String>();
+            collect(xml, DEPS, deps);
+            if (deps.isEmpty())
+            {
+                return;
+            }
+            java.util.HashSet<String> local = new java.util.HashSet<String>();
+            for (Mod m : mods)
+            {
+                local.add(m.id.toLowerCase(java.util.Locale.US));
+            }
+            scanPackageIds(new File(game, "Mods"), 0, local);
+            final java.util.ArrayList<String> missing = new java.util.ArrayList<String>();
+            for (String dep : deps)
+            {
+                if (dep != null && !dep.equalsIgnoreCase(self)
+                    && !isCore(dep)
+                    && !local.contains(dep.toLowerCase(java.util.Locale.US))
+                    && !missing.contains(dep))
+                {
+                    missing.add(dep);
+                }
+            }
+            if (missing.isEmpty())
+            {
+                return;
+            }
+            final String name = title == null || title.length() == 0 ? (self == null ? "刚下载的模组" : self) : title;
+            ui.post(new Runnable()
+            {
+                @Override
+                public void run()
+                {
+                    try
+                    {
+                        StringBuilder b = new StringBuilder();
+                        b.append("「").append(name).append("」依赖以下前置，本地还没有：\n");
+                        for (String id : missing)
+                        {
+                            b.append("  · ").append(id).append("\n");
+                        }
+                        b.append("\n是否现在去工坊搜索/下载？");
+                        final String first = missing.get(0);
+                        new AlertDialog.Builder(LauncherActivity.this)
+                            .setTitle("缺少前置")
+                            .setMessage(b.toString())
+                            .setNeutralButton("去工坊搜索", new DialogInterface.OnClickListener()
+                            {
+                                @Override
+                                public void onClick(DialogInterface d, int which)
+                                {
+                                    openWorkshopSearch(first);
+                                }
+                            })
+                            .setPositiveButton("一键下载前置", new DialogInterface.OnClickListener()
+                            {
+                                @Override
+                                public void onClick(DialogInterface d, int which)
+                                {
+                                    wsDownloadPrereqs(missing);
+                                }
+                            })
+                            .setNegativeButton("稍后再下", null)
+                            .show();
+                    }
+                    catch (Throwable ignored)
+                    {
+                    }
+                }
+            });
+        }
+        catch (Throwable ignored)
+        {
+        }
     }
 
     private void deleteDescTranslations()
@@ -11746,6 +15921,7 @@ public final class LauncherActivity extends Activity
     {
         try
         {
+            backupInstalledMod(dst);
             wsDeleteTree(dst);
             if (!moveTree(src, dst))
             {
@@ -12136,6 +16312,7 @@ public final class LauncherActivity extends Activity
                                     tgt = new File(game, targetPath);
                                 }
                                 installWorkshopFolder(out, tgt);
+                                checkDownloadedPrereqs(tgt, title);
                                 write(new File(game, ".wsinfo/" + id + ".txt"), tu);
                             }
                             else
@@ -12501,7 +16678,20 @@ public final class LauncherActivity extends Activity
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(14), dp(10), dp(14), 0);
-        root.addView(tv("AI", 16, C_TEXT, true));
+        LinearLayout ahead = row();
+        ahead.addView(tv("AI", 16, C_TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView aiSetBtn = btnTab("设置", false, new View.OnClickListener()
+        {
+            @Override
+            public void onClick(View v)
+            {
+                showPageSettings();
+            }
+        });
+        aiSetBtn.setMinWidth(dp(58));
+        aiSetBtn.setGravity(Gravity.CENTER);
+        ahead.addView(aiSetBtn);
+        root.addView(ahead);
         LinearLayout tabs = row();
         tabs.setPadding(0, dp(8), 0, 0);
         String[] names = { "智能汉化", "译文编辑", "红字排错", "AI 排序" };

@@ -68,10 +68,9 @@ public final class ReimportActivity extends Activity
                     File aside = new File(ext, ASIDE);
                     aside.delete();
                     boolean moved = new File(ext, "game/port-setup.txt").renameTo(aside);
-                    Diagnostics.trail(ReimportActivity.this, "re-import asked for" + (moved ? "" : " (port-setup.txt could not be put aside)"));
-                    Diagnostics.noteSelfExit(ReimportActivity.this);
-                    startActivity(Intent.makeRestartActivityTask(new ComponentName(ReimportActivity.this, MainActivity.class)));
-                    android.os.Process.killProcess(android.os.Process.myPid());
+                    Diagnostics.trail(ReimportActivity.this, "re-import asked for (in launcher)" + (moved ? "" : " (port-setup.txt could not be put aside)"));
+                    startActivity(new Intent(ReimportActivity.this, GameImportActivity.class).putExtra("reimport", true));
+                    finish();
                 }
             })
             .show();

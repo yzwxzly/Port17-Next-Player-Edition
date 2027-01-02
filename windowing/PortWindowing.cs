@@ -476,7 +476,7 @@ namespace PortWindowing
 		public bool IsInResizeSession => false;
 		// 1.7.5031+/5041 Waylith.Windowing IWindow additions
 		public bool IsInFullscreenTransition => false;
-		public bool HasPresented => true;
+		public bool HasPresented => Interlocked.Read(ref frameCounter) > 0;
 		public Modifiers Modifiers => modifiers;
 		public LogicalInsets SafeAreaInsets => default;
 		public IMonitor CurrentMonitor => monitor;

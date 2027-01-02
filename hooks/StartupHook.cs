@@ -659,6 +659,8 @@ internal static class StartupHook
 		PortHooks.FieldInjectionEmulation.Start(new HarmonyLib.Harmony("port17.fieldinjection"));
 		StartWindowingIfPresent();
 		PortHooks.LoadRecovery.Start();
+		PortHooks.LogFilter.Start();
+		PortHooks.UnityStubFix.Start();
 		// ICU as on the PC unless the host found the system's unusable (host.c system_icu) or runtime.properties says otherwise.
 		bool invariant = AppContext.TryGetSwitch("System.Globalization.Invariant", out bool on) && on;
 		Console.WriteLine("[port17] globalization: " + (invariant ? "invariant (no ICU)" : "ICU, as on the PC (zh-CN October: " + System.Globalization.CultureInfo.GetCultureInfo("zh-CN").DateTimeFormat.GetMonthName(10) + ")"));

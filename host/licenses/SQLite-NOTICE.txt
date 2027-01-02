@@ -1,0 +1,17 @@
+SQLite native library notice
+============================
+
+lib/arm64-v8a/libe_sqlite3.so and lib/arm64-v8a/libsqlite3.so are the
+arm64-v8a SQLite native library from SQLitePCLRaw.lib.e_sqlite3.android
+(libe_sqlite3.so, repackaged under both P/Invoke names).
+
+SQLite itself is in the public domain:
+  https://www.sqlite.org/copyright.html
+  The author disclaims copyright to this source code.  In place of a legal
+  notice, here is a blessing: "May you do good and not evil. May you find
+  forgiveness for yourself and forgive others. May you share freely, never
+  taking more than you give."
+
+SQLitePCLRaw is licensed under the Apache License 2.0; see Apache-2.0.txt.
+This native library is included to support mods that need a SQLite native
+library (for example RimSearcher/DataMod's defs.db export).

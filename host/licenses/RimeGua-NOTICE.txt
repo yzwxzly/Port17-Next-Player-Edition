@@ -1,0 +1,13 @@
+RimeGua — notice
+================
+
+Reference/learning source and small code ports from:
+  https://github.com/buq77624-lgtm/RimeGua
+  License: MIT (Copyright (c) the RimeGua authors/contributors)
+
+Ports made for Port17: RimDuck include the 1.7.5041 ASTC atlas cache fix
+(hooks/AstcCache.cs and updated hooks/Astc.cs, based on RimeGua 1.3 commit
+104ae48) and ideas for UI/feature design. The MIT license text is in MIT.txt.
+
+RimeGua itself is a modified port of Port17/samilry's Android port; this
+project remains a separate fork and credits both upstreams.

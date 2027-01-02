@@ -1,0 +1,45 @@
+Port17 Next / Port17: RimDuck — third-party components (summary)
+================================================================
+
+Full license texts: this assets/licenses/ folder and the source repository's
+port-src/host/licenses/. Project sources: CREDITS.md and THIRD-PARTY-NOTICES.md
+in the repository root.
+
+Direct dependencies used by the launcher / port:
+- samilry/rimworld-android-port (Port17) — MIT. This project is a fork.
+- VirtualPad 1.3.0 — MIT (in-game virtual pad port).
+- RimeGua (github.com/buq77624-lgtm/RimeGua) — MIT. The 1.7.5041 ASTC atlas
+  cache fix (Astc.cs / AstcCache.cs) and some ideas come from its 1.3 source;
+  ideas only otherwise. See RimeGua-NOTICE.txt.
+- Apricityx/WorkshopAndroidDownloader — Apache-2.0. Its steam-protocol and
+  workshop-core Kotlin code powers the in-launcher Workshop downloads. See
+  WorkshopAndroidDownloader-NOTICE.txt and Apache-2.0.txt.
+- Zetrith.Prepatcher 1.2.0 — MIT (0PrepatcherAPI.dll). See
+  Zetrith-Prepatcher-MIT.txt.
+- SQLite (public domain) / SQLitePCLRaw.lib.e_sqlite3.android (Apache-2.0):
+  libe_sqlite3.so / libsqlite3.so. See SQLite-NOTICE.txt.
+- SteamKit2 3.4.0 — LGPL-2.1-only. Used by the C# workshop host
+  (PortWorkshop.dll, built from port-src/workshop); not modified. Full license
+  LGPL-2.1.txt; see SteamKit2-NOTICE.txt.
+- protobuf-net 3.2.56 / protobuf-net.Core — Apache-2.0.
+- ZstdSharp.Port 0.8.7 — MIT. QRCoder 1.8.1 — MIT.
+  System.IO.Hashing 10.0.12 — MIT.
+- Kotlin stdlib, kotlinx-coroutines, kotlinx-serialization-json/core, OkHttp,
+  Okio — Apache-2.0.
+- protobuf-javalite — BSD-3-Clause. XZ for Java — public domain.
+  zstd-jni classes — BSD-2-Clause.
+- .NET Android runtime (dotnet/android) — MIT; its cryptography DEX is bundled.
+- Harmony (0Harmony.dll), Mono.Cecil, MonoMod, .NET runtime — MIT; shipped by
+  the upstream port payload.
+- Rendering/native components (Slang, LLVM, SPIRV-Tools, Vulkan-Headers, VMA,
+  glslang/klib, FreeType, NotoEmoji, imgui, stb, Ktx, astc-encoder, etc.) —
+  see the other license files in this folder and the upstream project.
+
+References/ideas only (no code copied): RimSort / Community-Rules-Database
+(GPL-3.0), RimCrow, RimWorld-Auto-AI-Translation-Core (One), RimArcho, RimDroid.
+See CREDITS.md.
+
+RimWorld is a trademark and copyright work of Ludeon Studios Inc. Valve, Steam
+and Steam Workshop are Valve Corporation services/trademarks. This is an
+unofficial fan port/launcher, not affiliated with or endorsed by Ludeon or
+Valve. The APK contains no game files, DLC, official assets or paid mods.

@@ -205,8 +205,9 @@ object Bridge {
             val s = if (sort == "textsearch" || sort.isEmpty()) "trend" else sort
             var url = "https://steamcommunity.com/workshop/browse/?appid=" + appId +
                 (if (query.isEmpty()) "" else "&searchtext=" + URLEncoder.encode(query, "UTF-8")) +
-                "&childpublishedfileid=0&browsesort=" + s + "&section=readytouseitems&actualsort=" + s + "&p=" + page
-            if (days > 0) url += "&days=" + days
+                "&childpublishedfileid=0&browsesort=" + s + "&section=readytouseitems&actualsort=" + s + "&p=" + page +
+                "&l=schinese&numperpage=30"
+            if (days > 0 && s == "trend") url += "&days=" + days
             val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
             val html = client.newCall(req).execute().use { it.body?.string().orEmpty() }
             parseSearch(html)

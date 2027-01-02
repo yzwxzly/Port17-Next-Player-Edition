@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.local.waylith.port"
-    android:versionCode="1"
-    android:versionName="0.1">
+    android:versionCode="2000"
+    android:versionName="2.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The import of the player's game (the tester's APK) and the game itself keep their processes alive as foreground
@@ -32,11 +32,11 @@
          uninstall deletes; with it the system's uninstall dialog (Android 10 and later) offers to keep them, and a
          reinstall finds them again. On the PC they stay in AppData when the game is uninstalled. The box starts
          unticked. A reinstall must be signed with the same key (port17.keystore) while kept data is there. -->
-    <application android:allowNativeHeapPointerTagging="false"
+    <application android:icon="@mipmap/ic_launcher" android:allowNativeHeapPointerTagging="false"
         android:gwpAsanMode="always"
         android:appCategory="game"
         android:isGame="true"
-        android:label="Port17"
+        android:label="Port17: RimDuck"
         android:hasCode="true"
         android:extractNativeLibs="true"
         android:allowBackup="false"
@@ -45,11 +45,16 @@
         <!-- What opens first: the mod list and a way to start without the mods that broke the last start
              (LauncherActivity.java). It starts MainActivity, the game, and leaves the list it changed backed up. -->
         <activity
+            android:name="com.local.waylith.port.GameImportActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:screenOrientation="unspecified" />
+        <activity
             android:name="com.local.waylith.port.LauncherActivity"
-            android:label="Port17"
+            android:label="Port17: RimDuck"
             android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="unspecified"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|keyboard|screenLayout|uiMode|density|fontScale|fontWeightAdjustment|navigation|touchscreen|layoutDirection|colorMode|locale|mcc|mnc">
             <meta-data android:name="android.app.lib_name" android:value="porthost" />
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
@@ -60,7 +65,7 @@
         </activity>
         <activity
             android:name="com.local.waylith.port.MainActivity"
-            android:label="Port17"
+            android:label="Port17: RimDuck"
             android:exported="false"
             android:launchMode="singleTask"
             android:taskAffinity=":game"

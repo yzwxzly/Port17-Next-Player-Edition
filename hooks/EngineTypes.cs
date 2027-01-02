@@ -86,6 +86,41 @@ namespace PortHooks
 			}
 		}
 
+		private static readonly Lazy<MethodInfo> adoptEncodedImage3 = new Lazy<MethodInfo>(() =>
+			typeof(Waylith.Rendering.Texture2D).GetMethod("AdoptEncodedImage",
+				BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null,
+				new[] { typeof(Waylith.Rendering.GpuTextureAllocation), typeof(Waylith.Rendering.LoadedTextureFormat), typeof(int) }, null));
+
+		private static readonly Lazy<MethodInfo> adoptEncodedImage4 = new Lazy<MethodInfo>(() =>
+			typeof(Waylith.Rendering.Texture2D).GetMethod("AdoptEncodedImage",
+				BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null,
+				new[] { typeof(Waylith.Rendering.GpuTextureAllocation), typeof(Waylith.Rendering.LoadedTextureFormat), typeof(int), typeof(string) }, null));
+
+		/// <summary>
+		/// Texture2D.AdoptEncodedImage: 3 arguments up to 1.7.5036 (image, format, mipCount), 4 with a trailing cache key
+		/// from 1.7.5041. One port build runs on both, so the overload that exists in this engine is used.
+		/// </summary>
+		public static void AdoptEncodedImage(Waylith.Rendering.Texture2D texture, Waylith.Rendering.GpuTextureAllocation image, Waylith.Rendering.LoadedTextureFormat format, int mipCount, string cacheKey = null)
+		{
+			if (texture == null)
+			{
+				throw new ArgumentNullException(nameof(texture));
+			}
+			MethodInfo m3 = adoptEncodedImage3.Value;
+			if (m3 != null)
+			{
+				m3.Invoke(texture, new object[] { image, format, mipCount });
+				return;
+			}
+			MethodInfo m4 = adoptEncodedImage4.Value;
+			if (m4 != null)
+			{
+				m4.Invoke(texture, new object[] { image, format, mipCount, cacheKey });
+				return;
+			}
+			throw new MissingMethodException("Waylith.Rendering.Texture2D.AdoptEncodedImage");
+		}
+
 		/// <summary>
 		/// Every member bound here, looked up now: a later engine that moves one again is named in the log at the start,
 		/// not found out when a texture needs it. Null when all are there.
@@ -116,6 +151,7 @@ namespace PortHooks
 			Try("MatchesAny", () => matchesAny.Value);
 			Try("IsBlockCompressed", () => isBlockCompressed.Value);
 			Try("Texture2D.CpuData", () => cpuData.Value);
+			Try("Texture2D.AdoptEncodedImage", () => (object)adoptEncodedImage3.Value ?? adoptEncodedImage4.Value);
 			Try("RawMaxSize", () => RawMaxSize);
 			Try("RawPaths", () => RawPaths ?? new string[0]);
 			Try("BcEncodeTarget", () => Target.Value);

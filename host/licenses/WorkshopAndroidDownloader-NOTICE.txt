@@ -1,0 +1,14 @@
+Apricityx / WorkshopAndroidDownloader — notice
+==============================================
+
+This APK bundles and/or builds upon code from:
+  https://github.com/Apricityx/WorkshopAndroidDownloader
+  (steam-protocol and workshop-core, Kotlin/JVM)
+
+License: Apache License 2.0 (see Apache-2.0.txt)
+Copyright (c) the WorkshopAndroidDownloader authors/contributors.
+
+Used for the in-launcher Steam Workshop download core (CM/CDN access,
+published-file details, UGC/direct download). Modifications made for
+Port17: non-zstd fallback earlier, bridge glue, and app-specific settings.
+The original project's license and attribution are retained here.

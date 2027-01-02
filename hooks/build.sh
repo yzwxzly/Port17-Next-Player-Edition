@@ -21,10 +21,10 @@ mkdir -p build
   echo "-r:\"$(cygpath -w "$CECIL/Mono.Cecil.dll")\""
   # Harmony's own types, for hooks/HarmonyCompat.cs (the Harmony mod's 1.7 build; at run time it is the game folder's copy).
   echo "-r:\"$(cygpath -w "$HARMONY_DLL")\""
-  # The engine's texture service and Vulkan types, for hooks/Textures.cs and hooks/Astc.cs, and the hash Astc.cs keys its
+  # The engine's texture service and Vulkan types, for hooks/Textures.cs and hooks/Astc.cs hooks/AstcCache.cs, and the hash Astc.cs keys its
   # cache with (System.IO.Hashing, which the game brings); the game's own copies at run time.
   for f in Waylith Brutal.Vulkan Brutal.Core.Common System.IO.Hashing; do echo "-r:\"$(cygpath -w "$GAME_REFS/$f.dll")\""; done
-  echo "hooks/StartupHook.cs hooks/PortDiag.cs hooks/WaylithClr.cs hooks/FieldInjection.cs hooks/ModPrepHost.cs hooks/HarmonyCompat.cs hooks/Textures.cs hooks/Astc.cs hooks/JitProfile.cs hooks/InlineWatch.cs hooks/UiDescriptors.cs hooks/PortLog.cs hooks/ModFolders.cs hooks/MonoModArch.cs hooks/EngineTypes.cs hooks/AndroidFonts.cs hooks/Watch.cs hooks/WindowsLibraries.cs hooks/MissingAssemblies.cs hooks/LoadRecovery.cs hooks/SelfContained.cs hooks/ShaderSessions.cs hooks/HardwareInfo.cs hooks/SystemProxy.cs hooks/BundlePaths.cs hooks/SharedFallbacks.cs patch/ModPrep.cs"
+  echo "hooks/StartupHook.cs hooks/PortDiag.cs hooks/WaylithClr.cs hooks/FieldInjection.cs hooks/ModPrepHost.cs hooks/HarmonyCompat.cs hooks/Textures.cs hooks/Astc.cs hooks/JitProfile.cs hooks/InlineWatch.cs hooks/UiDescriptors.cs hooks/PortLog.cs hooks/ModFolders.cs hooks/MonoModArch.cs hooks/EngineTypes.cs hooks/AndroidFonts.cs hooks/Watch.cs hooks/WindowsLibraries.cs hooks/MissingAssemblies.cs hooks/LoadRecovery.cs hooks/LogFilter.cs hooks/UnityStubFix.cs hooks/SelfContained.cs hooks/ShaderSessions.cs hooks/HardwareInfo.cs hooks/SystemProxy.cs hooks/BundlePaths.cs hooks/SharedFallbacks.cs patch/ModPrep.cs"
 } > build/hooks.rsp
 dotnet "$CSC" @build/hooks.rsp
 # Into the game folder too, as mobile/build.sh does: the APKs take it from there (the tester APKs of 2026-10-20

@@ -1,0 +1,19 @@
+SteamKit2 3.4.0 — LGPL-2.1-only notice
+======================================
+
+Source: https://github.com/SteamRE/SteamKit
+Version: 3.4.0 (NuGet package steamkit2.3.4.0)
+License: LGPL-2.1-only. The full LGPL 2.1 text is in this folder as
+LGPL-2.1.txt (and in the app's assets/licenses/).
+
+Use here: the C# Workshop host (PortWorkshop.dll, built from port-src/workshop
+and installed under game/workshop) links to SteamKit2 for Steam login and
+Workshop access. We do not modify SteamKit2. Its source is available at the
+project URL above; our workshop host source is in this repository.
+
+Dependencies of SteamKit2 shipped alongside it (see ThirdParty-Notices.txt):
+- protobuf-net (Apache-2.0), ZstdSharp.Port (MIT), System.IO.Hashing (MIT).
+
+To comply with LGPL-2.1, you may replace the SteamKit2.dll in
+game/workshop/ with a compatible build of the same version and inspect or
+rebuild our host from the repository's port-src/workshop sources.

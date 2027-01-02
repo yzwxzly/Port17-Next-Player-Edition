@@ -55,7 +55,6 @@ namespace PortHooks
 		[DllImport("libc")] private static extern int setpriority(int which, int who, int prio);
 
 		private const int Version = 1;
-		private const uint Magic = 0x31435341; // "ASC1"
 
 		public static bool On { get; private set; }
 
@@ -67,8 +66,8 @@ namespace PortHooks
 		private static long cacheLimit = 3072L << 20, cacheBytes;
 		private static bool cacheLimitSet;
 		private static string cacheDir;
-		// The entries of the cache, with when each was last used (UTC ticks).
-		private static readonly ConcurrentDictionary<ulong, long> known = new ConcurrentDictionary<ulong, long>();
+		// The entries of the cache, with last use (UTC ticks) and size on disk.
+		private static readonly ConcurrentDictionary<ulong, (long Used, long Size)> known = new();
 		private static readonly ConcurrentDictionary<ulong, bool> pending = new ConcurrentDictionary<ulong, bool>();
 		private static readonly BlockingCollection<Job> jobs = new BlockingCollection<Job>();
 		private static long queuedBytes;
@@ -220,7 +219,7 @@ namespace PortHooks
 			return ((Math.Max(1, width) + 3) / 4) * ((Math.Max(1, height) + 3) / 4) * 16;
 		}
 
-		// ---- the cache: one file per texture or atlas page, <key>.astc: magic, width, height, levels, sRGB, then the levels' blocks.
+		// ---- the cache: one file per texture or atlas page, <key>.astc: magic, width, height, levels, sRGB, block data and an ASC2 checksum.
 
 		/// <summary>
 		/// The entries there; those not used for 30 days are dropped (an atlas of a mod list given up, a texture of a mod
@@ -247,7 +246,7 @@ namespace PortHooks
 					TryDelete(file);
 					continue;
 				}
-				if (!ulong.TryParse(Path.GetFileNameWithoutExtension(file), System.Globalization.NumberStyles.HexNumber, null, out ulong key))
+				if (!file.EndsWith(".astc", StringComparison.Ordinal) || !ulong.TryParse(Path.GetFileNameWithoutExtension(file), System.Globalization.NumberStyles.HexNumber, null, out ulong key))
 				{
 					continue;
 				}
@@ -286,7 +285,7 @@ namespace PortHooks
 			}
 			foreach (var entry in entries)
 			{
-				known[entry.Key] = entry.Used;
+				known[entry.Key] = (entry.Used, entry.Size);
 			}
 			if (dropped > 0)
 			{
@@ -334,90 +333,102 @@ namespace PortHooks
 			}
 		}
 
+		// Publishing a new file, marking it invalid and updating its quota are one operation.
+		// Encoding and writing the temporary file stay outside this lock.
+		private static readonly object publishGate = new object();
+		private static readonly System.Collections.Generic.Dictionary<ulong, object> atlasWrites = new();
+
+		private static bool Forget(ulong key)
+		{
+			lock (publishGate)
+			{
+				bool cancelled = atlasWrites.Remove(key);
+				if (!known.TryRemove(key, out var entry)) return cancelled;
+				Interlocked.Add(ref cacheBytes, -entry.Size);
+				TryDelete(FileOf(key));
+				return true;
+			}
+		}
+
 		private static bool TryRead(ulong key, int width, int height, int mipCount, out byte[][] levels, out bool srgb)
 		{
 			levels = null;
 			srgb = false;
-			if (!known.TryGetValue(key, out long used))
-			{
-				return false;
-			}
+			if (!known.TryGetValue(key, out var entry)) return false;
 			string file = FileOf(key);
 			try
 			{
-				using (var reader = new BinaryReader(File.OpenRead(file)))
-				{
-					if (reader.ReadUInt32() != Magic || reader.ReadInt32() != width || reader.ReadInt32() != height || reader.ReadInt32() != mipCount)
-					{
-						throw new InvalidDataException("header");
-					}
-					srgb = reader.ReadInt32() != 0;
-					levels = new byte[mipCount][];
-					for (int i = 0; i < mipCount; i++)
-					{
-						int length = BlockBytes(width >> i, height >> i);
-						levels[i] = reader.ReadBytes(length);
-						if (levels[i].Length != length)
-						{
-							throw new InvalidDataException("level " + i);
-						}
-					}
-				}
-				long now = DateTime.UtcNow.Ticks;
-				if (now - used > TimeSpan.TicksPerDay && known.TryUpdate(key, now, used))
-				{
-					File.SetLastWriteTimeUtc(file, new DateTime(now, DateTimeKind.Utc));
-				}
-				return true;
+				using var reader = new BinaryReader(File.OpenRead(file));
+				levels = AstcCache.Read(reader, key, width, height, mipCount, out srgb);
 			}
-			catch (Exception e)
+			catch (Exception e) when (e is InvalidDataException || e is EndOfStreamException || e is FileNotFoundException)
 			{
-				known.TryRemove(key, out _);
-				TryDelete(file);
-				Console.WriteLine("[port17] astc: " + Path.GetFileName(file) + " dropped from the cache (" + e.Message + ")");
-				levels = null;
+				lock (publishGate)
+				{
+					// A new write may already have replaced the damaged entry by the time this read fails.
+					if (known.TryGetValue(key, out var current) && current == entry && !atlasWrites.ContainsKey(key))
+						Forget(key);
+				}
+				Console.WriteLine("[port17] astc: rejected " + Path.GetFileName(file) + " (" + e.Message + ")");
 				return false;
 			}
+			catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+			{
+				return false;
+			}
+			long now = DateTime.UtcNow.Ticks;
+			if (now - entry.Used > TimeSpan.TicksPerDay && known.TryUpdate(key, (now, entry.Size), entry))
+			{
+				// The timestamp is only an eviction hint. A failed touch must not invalidate good data.
+				try { File.SetLastWriteTimeUtc(file, new DateTime(now, DateTimeKind.Utc)); }
+				catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+			}
+			return true;
 		}
 
-		private static void Write(ulong key, int width, int height, bool srgb, byte[][] levels)
+		private static void Write(ulong key, int width, int height, bool srgb, byte[][] levels, object ticket = null)
 		{
-			long size = 20;
-			foreach (byte[] level in levels)
-			{
-				size += level.Length;
-			}
-			if (Interlocked.Read(ref cacheBytes) + size > cacheLimit)
-			{
-				return;
-			}
 			string file = FileOf(key);
 			string temporary = file + "." + Environment.CurrentManagedThreadId + ".tmp";
 			try
 			{
+				long size = AstcCache.Size(width, height, levels.Length);
+				if (ticket == null && Interlocked.Read(ref cacheBytes) + size > cacheLimit) return;
 				using (var writer = new BinaryWriter(File.Create(temporary)))
+					AstcCache.Write(writer, key, width, height, srgb, levels);
+				lock (publishGate)
 				{
-					writer.Write(Magic);
-					writer.Write(width);
-					writer.Write(height);
-					writer.Write(levels.Length);
-					writer.Write(srgb ? 1 : 0);
-					foreach (byte[] level in levels)
-					{
-						writer.Write(level);
-					}
-				}
-				File.Move(temporary, file, overwrite: true);
-				if (known.TryAdd(key, DateTime.UtcNow.Ticks))
-				{
-					Interlocked.Add(ref cacheBytes, size);
+					if (ticket != null && (!atlasWrites.TryGetValue(key, out object latest) || latest != ticket)) return;
+					known.TryGetValue(key, out var old);
+					long delta = size - old.Size;
+					if (delta > 0 && Interlocked.Read(ref cacheBytes) + delta > cacheLimit) return;
+					File.Move(temporary, file, overwrite: true);
+					temporary = null;
+					known[key] = (DateTime.UtcNow.Ticks, size);
+					Interlocked.Add(ref cacheBytes, delta);
 				}
 			}
 			catch (Exception e)
 			{
-				TryDelete(temporary);
 				Console.WriteLine("[port17] astc: could not write " + Path.GetFileName(file) + ": " + e.Message);
 			}
+			finally
+			{
+				if (temporary != null) TryDelete(temporary);
+				if (ticket != null)
+				{
+					lock (publishGate)
+						if (atlasWrites.TryGetValue(key, out object latest) && latest == ticket) atlasWrites.Remove(key);
+				}
+			}
+		}
+
+		private static void WriteAtlas(ulong key, int width, int height, bool srgb, byte[][] levels, bool background)
+		{
+			var ticket = new object();
+			lock (publishGate) atlasWrites[key] = ticket;
+			if (background) Task.Run(() => Write(key, width, height, srgb, levels, ticket));
+			else Write(key, width, height, srgb, levels, ticket);
 		}
 
 		// ---- textures
@@ -686,7 +697,7 @@ namespace PortHooks
 		{
 			if (On && cacheKey != null)
 			{
-				Write(AtlasKey(cacheKey), width, height, srgb, levels);
+				WriteAtlas(AtlasKey(cacheKey), width, height, srgb, levels, background: false);
 			}
 		}
 
@@ -697,10 +708,7 @@ namespace PortHooks
 			{
 				return false;
 			}
-			string file = FileOf(AtlasKey(cacheKey));
-			bool was = File.Exists(file);
-			TryDelete(file);
-			return was;
+			return Forget(AtlasKey(cacheKey));
 		}
 
 		public static void BeforeBakeStaticAtlases()
@@ -753,11 +761,11 @@ namespace PortHooks
 						return;
 					}
 				}
-				Adopt(colorCore, color);
+				Adopt(colorCore, color, colorKey);
 				color = null;
 				if (maskCore != null)
 				{
-					Adopt(maskCore, mask);
+					Adopt(maskCore, mask, maskKey);
 					mask = null;
 				}
 				Interlocked.Add(ref atlasFromCache, maskCore != null ? 2 : 1);
@@ -783,9 +791,9 @@ namespace PortHooks
 		}
 
 		/// <summary>As the engine takes a BC7 page (GlobalTextureAtlasManager.TryEncodeOnGpu, ReleaseCpuLevels): "Bc7" tells it the image is block compressed, of the same size.</summary>
-		private static void Adopt(Waylith.Rendering.Texture2D page, GpuTextureAllocation image)
+		private static void Adopt(Waylith.Rendering.Texture2D page, GpuTextureAllocation image, string key = null)
 		{
-			page.AdoptEncodedImage(image, LoadedTextureFormat.Bc7, image.MipCount);
+			EngineTypes.AdoptEncodedImage(page, image, LoadedTextureFormat.Bc7, image.MipCount, key);
 			EngineTypes.ReleaseCpuData(page);
 		}
 
@@ -861,7 +869,7 @@ namespace PortHooks
 			if (key != null)
 			{
 				ulong atlasKey = AtlasKey(key);
-				Task.Run(() => Write(atlasKey, width, height, srgb, blocks));
+				WriteAtlas(atlasKey, width, height, srgb, blocks, background: true);
 			}
 		}
 	}

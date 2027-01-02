@@ -1,0 +1,44 @@
+Port17: RimDuck — additional third-party components and license references
+==========================================================================
+
+This file lists components bundled in the APK that are not covered by the
+component-specific license files already present in assets/licenses/.
+The full license texts are in the same directory unless noted otherwise.
+
+Project / component                          License              Notes / reference
+-------------------------------------------- -------------------- ------------------------------------------
+Kotlin standard library                      Apache-2.0           Apache-2.0.txt
+kotlinx.coroutines                           Apache-2.0           Apache-2.0.txt
+kotlinx.serialization (core, json)           Apache-2.0           Apache-2.0.txt
+OkHttp                                       Apache-2.0           Apache-2.0.txt
+Okio                                         Apache-2.0           Apache-2.0.txt
+protobuf-javalite (Protocol Buffers)         BSD-3-Clause         BSD-3-Clause.txt
+protobuf-net                                 Apache-2.0           protobuf-net-Licence.txt
+SteamKit2                                    LGPL-2.1             SteamKit2-license.txt, LGPL-2.1.txt
+QRCoder                                      MIT                  QRCoder-LICENSE.txt
+ZstdSharp                                    MIT                  ZstdSharp-LICENSE.txt
+System.IO.Hashing                            MIT                  MIT.txt
+xz (XZ for Java)                             Public domain / 0BSD (see upstream)  xz package documentation
+zstd (Zstandard / zstd-jni)                  BSD-3-Clause / GPL-2.0 (dual)       zstd-LICENSE.txt
+Harmony (0Harmony)                           MIT                  Harmony-LICENSE.txt
+Mono.Cecil                                   MIT                  Mono.Cecil-LICENSE.txt
+MonoMod                                      MIT                  MonoMod-LICENSE.txt
+.NET runtime / CoreCLR                       MIT                  dotnet-LICENSE.txt, dotnet-THIRD-PARTY-NOTICES.txt
+Android native app glue                      Apache-2.0           android_native_app_glue-NOTICE.txt
+Vulkan headers / VMA / Slang / LLVM / SPIRV  see existing files   Vulkan-Headers-LICENSE.md, VulkanMemoryAllocator-LICENSE.txt, slang-LICENSE.txt, LLVM-LICENSE.txt, SPIRV-*-LICENSE.txt
+FreeType / imgui / stb / Ktx / astc-encoder  see existing files   FreeType-*, imgui-LICENSE.txt, stb-LICENSE.txt, etc.
+
+Notes
+-----
+* Harmony, Mono.Cecil, MonoMod, SteamKit2 and the other libraries above are
+  used unmodified or as required by the launcher and porting layer. Their
+  copyright notices and license texts are reproduced as required.
+* SteamKit2 is licensed under LGPL-2.1; its source is available from
+  https://github.com/SteamRE/SteamKit2 (the version used may be newer than the
+  one packaged; see the repository history). The DLL is dynamically linked and
+  can be replaced by the user.
+* No game files, DLC files, game assets, or third-party paid mod content are
+  included in this APK. RimWorld is a trademark/copyright of Ludeon Studios;
+  Steam and Steam Workshop are trademarks/services of Valve Corporation.
+  This is an unofficial fan-made port/launcher, not affiliated with or
+  endorsed by Ludeon Studios or Valve.
